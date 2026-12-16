@@ -434,6 +434,26 @@
     </div>
 
     <div class="ctrl-group">
+      <div class="sec-title" data-i18n="autoIntCtrl">자동 적분 설정 (Auto Integrate)</div>
+      <div class="ctrl-row">
+        <span data-i18n="intSensLabel">감도 임계값 (비-용매 %)</span>
+        <span class="mono" id="intSensVal">4.0%</span>
+      </div>
+      <input type="range" id="intSensSlider" min="1" max="30" step="0.5" value="4" />
+      <div class="ctrl-row">
+        <span data-i18n="intMergeLabel">피크 병합 간격 (ppm)</span>
+        <input type="number" id="intMergeInput" class="inline-input mono" value="0.08" step="0.01" min="0.005" />
+      </div>
+      <label class="chk-row">
+        <input type="checkbox" id="intExclSolventChk" checked />
+        <span data-i18n="intExclSolvent">용매/H₂O/TMS 피크 자동 제외</span>
+      </label>
+      <div style="display:flex;gap:5px;margin-top:8px;">
+        <button class="btn btn-sm btn-primary" id="autoIntBtn" style="flex:1;" data-i18n="runAutoInt">∫ 자동 적분 실행</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
       <div class="sec-title" data-i18n="shortcutsTitle">조작 팁</div>
       <div style="font-size:11px;color:var(--muted);line-height:1.55;" data-i18n="shortcutsText">
         • <b>마우스 휠</b>: Y축 세기 확대/축소<br/>
@@ -635,6 +655,7 @@
               <span class="badge badge-emerald mono" id="integralCountBadge">0</span>
             </div>
             <div class="actions">
+              <button class="btn btn-xs btn-primary" id="btnAutoIntegrate" data-i18n="autoIntShort">⚡ 자동 적분</button>
               <button class="btn btn-xs" id="btnImportIntrng" data-i18n="importIntrng">TopSpin 적분</button>
               <button class="btn btn-xs" id="btnExportIntCsv">CSV</button>
               <button class="btn btn-xs" id="btnClearIntegrals" data-i18n="clear">지우기</button>
@@ -926,7 +947,15 @@ const I18N = {
     toastBaseApplied: (m) => `${m} 베이스라인 보정이 적용되었습니다.`,
     toastFftDone: (si, lb, gd) => `Raw FID → FFT 완료 (SI=${si}, LB=${lb} Hz${gd ? ", GRPDLY 보정" : ""})`,
     toastRestore1r: "TopSpin 원본 1r/1i 스펙트럼으로 복원되었습니다.",
-    toastAligned: (n) => `${n}개 스펙트럼을 용매 피크 기준으로 정렬했습니다.`
+    toastAligned: (n) => `${n}개 스펙트럼을 용매 피크 기준으로 정렬했습니다.`,
+    autoIntCtrl: "자동 적분 설정 (Auto Integrate)",
+    intSensLabel: "감도 임계값 (비-용매 %)",
+    intMergeLabel: "피크 병합 간격 (ppm)",
+    intExclSolvent: "용매/H₂O/TMS 피크 자동 제외",
+    runAutoInt: "∫ 자동 적분 실행",
+    autoIntShort: "⚡ 자동 적분",
+    toastAutoInt: (n, excl) => `자동 적분 완료: ${n}개 영역 검출` + (excl ? " (용매/H₂O 제외)" : ""),
+    toastAutoIntNone: "현재 표시 구간에서 적분할 신호를 찾지 못했습니다. 감도(%)를 낮춰보세요."
   },
   en: {
     dropOverlayTitle: "Drop Bruker NMR ZIP or Folder Here",
@@ -1044,7 +1073,15 @@ const I18N = {
     toastBaseApplied: (m) => `${m} baseline correction applied.`,
     toastFftDone: (si, lb, gd) => `FID → FFT complete (SI=${si}, LB=${lb} Hz${gd ? ", GRPDLY comp." : ""})`,
     toastRestore1r: "Restored original TopSpin 1r/1i spectrum.",
-    toastAligned: (n) => `Aligned ${n} spectra to solvent peak.`
+    toastAligned: (n) => `Aligned ${n} spectra to solvent peak.`,
+    autoIntCtrl: "Auto Integration",
+    intSensLabel: "Sensitivity (non-solvent %)",
+    intMergeLabel: "Multiplet Merge Gap (ppm)",
+    intExclSolvent: "Auto-exclude solvent / H₂O / TMS",
+    runAutoInt: "∫ Run Auto Integrate",
+    autoIntShort: "⚡ Auto Integrate",
+    toastAutoInt: (n, excl) => `Auto-integrated ${n} regions` + (excl ? " (solvent/H₂O excluded)" : ""),
+    toastAutoIntNone: "No signal regions detected in view. Try lowering sensitivity (%)."
   }
 };
 
@@ -2062,6 +2099,139 @@ function applyTopSpinIntegrals(exp) {
   return exp.integrals.length;
 }
 
+function autoIntegrateSpectrum(exp, opts = {}) {
+  const sensPct = Math.max(0.2, Number(opts.sensPct ?? state.intSensPct ?? 4.0));
+  const is13C = exp.nucleus === "13C";
+  const mergeGapPpm = Math.max(0.005, Number(opts.mergeGapPpm ?? state.intMergeGap ?? (is13C ? 0.5 : 0.08)));
+  const excludeSolvent = opts.excludeSolvent !== undefined ? Boolean(opts.excludeSolvent) : Boolean(state.intExclSolvent);
+
+  const iA = Math.min(ppmToIndex(exp, exp.viewHi), ppmToIndex(exp, exp.viewLo));
+  const iB = Math.max(ppmToIndex(exp, exp.viewHi), ppmToIndex(exp, exp.viewLo));
+  if (iB <= iA + 2) return 0;
+
+  // 1. Pre-mask solvent / H2O / TMS bands BEFORE seeding/merging so giant solvent wings never swallow sample signals
+  const excludedBands = [];
+  if (excludeSolvent) {
+    const solvKey = state.solventOverride === "AUTO" ? exp.solventKey : state.solventOverride;
+    const entry = SOLVENT_DB[solvKey];
+    const targets = [];
+    if (entry) {
+      const list = is13C ? entry.c13 : entry.h1;
+      for (const m of list) targets.push({ ppm: m.ppm, isTms: false });
+    }
+    targets.push({ ppm: 0.0, isTms: true });
+
+    const searchHalf = is13C ? 1.5 : 0.12;
+    const baseExclHalf = is13C ? 2.0 : 0.22;
+    for (const tgt of targets) {
+      const sA = Math.max(iA, ppmToIndex(exp, tgt.ppm + searchHalf));
+      const sB = Math.min(iB, ppmToIndex(exp, tgt.ppm - searchHalf));
+      let bestI = -1, bestV = exp.noiseSigma * 15;
+      for (let i = Math.min(sA, sB); i <= Math.max(sA, sB); i++) {
+        if (exp.real[i] > bestV) { bestV = exp.real[i]; bestI = i; }
+      }
+      if (bestI >= 0) {
+        const centerPpm = indexToPpm(exp, bestI);
+        const halfWin = tgt.isTms ? (is13C ? 0.6 : 0.08) : baseExclHalf;
+        excludedBands.push([centerPpm + halfWin, centerPpm - halfWin]);
+      }
+    }
+  }
+  const isExcluded = (ppm) => excludedBands.some(([hi, lo]) => ppm <= hi && ppm >= lo);
+
+  // 2. Estimate non-solvent peak max inside visible view
+  let nonSolvMax = 0;
+  for (let i = iA; i <= iB; i++) {
+    const p = indexToPpm(exp, i);
+    if (isExcluded(p)) continue;
+    if (exp.real[i] > nonSolvMax) nonSolvMax = exp.real[i];
+  }
+  if (nonSolvMax <= exp.noiseSigma * 6) return 0;
+
+  const refHeight = excludeSolvent ? nonSolvMax : (nonSolvMax / Math.max(1, exp.yGain));
+  const seedThresh = Math.max(exp.noiseSigma * 12, refHeight * (sensPct / 100));
+  const wingThresh = Math.max(exp.noiseSigma * 4.5, seedThresh * 0.25);
+
+  // 3. Seed above-threshold intervals
+  const rawSegs = [];
+  let inSeg = false, segStart = iA;
+  for (let i = iA; i <= iB; i++) {
+    const active = !isExcluded(indexToPpm(exp, i)) && exp.real[i] >= seedThresh;
+    if (active) {
+      if (!inSeg) { inSeg = true; segStart = i; }
+    } else if (inSeg) {
+      inSeg = false;
+      rawSegs.push([segStart, i - 1]);
+    }
+  }
+  if (inSeg) rawSegs.push([segStart, iB]);
+  if (rawSegs.length === 0) return 0;
+
+  // 4. Expand Lorentzian wings down to wingThresh without crossing excluded solvent bands
+  const maxWalkPpm = is13C ? 0.6 : 0.10;
+  const padPpm = is13C ? 0.12 : 0.02;
+  const maxWalk = Math.max(4, Math.round((maxWalkPpm / exp.swPpm) * (exp.n - 1)));
+  const padPts = Math.max(2, Math.round((padPpm / exp.swPpm) * (exp.n - 1)));
+
+  const expanded = rawSegs.map(([a, b]) => {
+    let l = a, r = b, w = 0;
+    while (l > iA && w < maxWalk && !isExcluded(indexToPpm(exp, l - 1)) && exp.real[l - 1] > wingThresh) { l--; w++; }
+    w = 0;
+    while (r < iB && w < maxWalk && !isExcluded(indexToPpm(exp, r + 1)) && exp.real[r + 1] > wingThresh) { r++; w++; }
+    let pl = Math.max(iA, l - padPts), pr = Math.min(iB, r + padPts);
+    while (pl < l && isExcluded(indexToPpm(exp, pl))) pl++;
+    while (pr > r && isExcluded(indexToPpm(exp, pr))) pr--;
+    return [pl, pr];
+  });
+
+  // 5. Merge adjacent multiplet lines closer than mergeGapPpm (without bridging across excluded solvent bands)
+  const merged = [];
+  for (const [a, b] of expanded) {
+    if (!merged.length) { merged.push([a, b]); continue; }
+    const prev = merged[merged.length - 1];
+    const gapHi = indexToPpm(exp, prev[1]);
+    const gapLo = indexToPpm(exp, a);
+    const gapPpm = gapHi - gapLo;
+    const crossesExcl = excludedBands.some(([ehi, elo]) => elo <= gapHi && ehi >= gapLo);
+    if (gapPpm <= mergeGapPpm && !crossesExcl) {
+      prev[1] = Math.max(prev[1], b);
+    } else {
+      merged.push([a, b]);
+    }
+  }
+
+  // 6. Score regions and filter tiny noise blips (< 2.5% of max region area)
+  const regions = [];
+  for (const [a, b] of merged) {
+    const hi = indexToPpm(exp, a), lo = indexToPpm(exp, b);
+    const area = computeRawArea(exp, hi, lo);
+    if (area > 0 && hi > lo) regions.push({ hi, lo, area });
+  }
+  if (regions.length === 0) return 0;
+
+  const maxArea = Math.max(1e-12, ...regions.map(r => r.area));
+  const kept = regions.filter(r => r.area >= maxArea * 0.025).slice(0, 60);
+  if (kept.length === 0) return 0;
+
+  exp.integrals = kept.map((r, idx) => ({
+    id: `int_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+    hi: r.hi,
+    lo: r.lo,
+    rawArea: r.area,
+    value: 0
+  }));
+
+  // Normalize smallest clean integral to 1.00 (users can 1-click Set Ref to known proton count)
+  let smallest = exp.integrals[0];
+  for (const it of exp.integrals) {
+    if (it.rawArea < smallest.rawArea) smallest = it;
+  }
+  exp.refIntegralId = smallest.id;
+  exp.refIntegralTarget = 1.0;
+  recalcIntegrals(exp);
+  return exp.integrals.length;
+}
+
 function applyTopSpinXmlPeaks(exp) {
   if (!exp.topspinXmlPeaks || exp.topspinXmlPeaks.length === 0) return 0;
   exp.peaks = exp.topspinXmlPeaks.map((p, idx) => {
@@ -2281,6 +2451,9 @@ const state = {
   solventOverride: "AUTO",
   peakThreshPct: 5.0,
   peakMinDist: 0.005,
+  intSensPct: 4.0,
+  intMergeGap: 0.08,
+  intExclSolvent: true,
   // Interactive drag state on main canvas
   drag: null,
   hoverPpm: null,
@@ -3493,9 +3666,11 @@ function selectExperiment(id) {
   document.getElementById("calBar").classList.remove("show");
   const exp = getActiveExp();
   if (exp) {
-    // Adjust default min peak spacing nicely for 1H vs 13C
+    // Adjust default min peak spacing & integral merge gap nicely for 1H vs 13C
     state.peakMinDist = exp.nucleus === "13C" ? 0.03 : 0.004;
     document.getElementById("peakMinDistInput").value = state.peakMinDist;
+    state.intMergeGap = exp.nucleus === "13C" ? 0.50 : 0.08;
+    document.getElementById("intMergeInput").value = state.intMergeGap;
   }
   renderAll();
 }
@@ -4103,6 +4278,32 @@ function init() {
     renderTables();
     showToast(n > 0 ? t("toastXmlLoaded", n) : t("toastXmlNone"));
   };
+
+  // Auto Integration controls
+  const runAutoIntegrateAction = () => {
+    const exp = getActiveExp(); if (!exp) return;
+    const count = autoIntegrateSpectrum(exp, {
+      sensPct: state.intSensPct,
+      mergeGapPpm: state.intMergeGap,
+      excludeSolvent: state.intExclSolvent
+    });
+    renderMainSpectrum();
+    renderTables();
+    showToast(count > 0 ? t("toastAutoInt", count, state.intExclSolvent) : t("toastAutoIntNone"));
+  };
+  const intSensSlider = document.getElementById("intSensSlider");
+  intSensSlider.oninput = () => {
+    state.intSensPct = parseFloat(intSensSlider.value) || 4.0;
+    document.getElementById("intSensVal").textContent = `${state.intSensPct.toFixed(1)}%`;
+  };
+  document.getElementById("intMergeInput").onchange = (e) => {
+    state.intMergeGap = Math.max(0.005, parseFloat(e.target.value) || 0.08);
+  };
+  document.getElementById("intExclSolventChk").onchange = (e) => {
+    state.intExclSolvent = e.target.checked;
+  };
+  document.getElementById("autoIntBtn").onclick = runAutoIntegrateAction;
+  document.getElementById("btnAutoIntegrate").onclick = runAutoIntegrateAction;
 
   // Integrals & Peaks actions
   document.getElementById("btnImportIntrng").onclick = () => {

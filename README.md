@@ -24,7 +24,7 @@ MolPly-NMR is a zero-dependency, single-file interactive web workbench for visua
 
 ### Phase 3 — Qualitative & Quantitative Analysis
 - **Peak Picking**: Threshold-based auto-pick, click/drag manual picking, TopSpin `peaklist.xml` import, MAD noise σ & S/N estimation, and non-overlapping peak labels.
-- **Integration & Molar Ratio Calculator**: Drag-to-integrate, TopSpin `intrng`/`integrals.txt` import, stepped integral curves, 1-click reference proton normalization (`Set Ref`), and **Molar Ratio & Conversion %** calculator.
+- **Integration, Auto-Integration & Molar Ratio Calculator**: 1-click **Auto-Integrate** (solvent/H₂O/TMS auto-exclusion, Lorentzian wing expansion, multiplet merging), drag-to-integrate, TopSpin `intrng`/`integrals.txt` import, stepped integral curves, reference proton normalization (`Set Ref`), and **Molar Ratio & Conversion %** calculator.
 - **Multiplicity & J-Coupling Analyzer**: Computes `ΔHz` and identifies `s`, `d`, `t`, `q`, `dd`, `quint`, `sext`, `sept`, `m` from integral regions or selected peaks.
 - **Solvent & Impurity Reference Guides**: Auto-detected solvent markers (`¹H` & `¹³C`) + common lab impurity overlay.
 - **Export**: Publication-style NMR report copy (`¹H NMR (850 MHz, CD3CN) δ ...`), high-DPI PNG, and CSV tables.
