@@ -1,4 +1,4 @@
-# MolPly-NMR — Bruker 1D NMR Web Analytical Workbench
+# MolPly-NMR
 
 **[Live Web App (GitHub Pages)](https://sbtimlee-git.github.io/molply-nmr/)** · Supports **KR / EN** language toggle · **100% Client-Side Browser Processing** (your NMR data never leaves your computer)
 
