@@ -339,6 +339,39 @@
     display: inline-flex; align-items: center; gap: 4px; background: #fff;
     border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px;
   }
+
+  /* MolPly Live Structure Embed & NMR Prediction Comparison */
+  .molply-url-bar {
+    padding: 8px 12px; background: var(--amber-soft); border-bottom: 1px solid #fde68a;
+    display: none; align-items: center; gap: 6px; flex-wrap: wrap;
+  }
+  .molply-url-bar.open { display: flex; }
+  .molply-iframe-wrap {
+    width: 100%; height: 470px; background: #ffffff; position: relative; transition: height 0.18s ease;
+  }
+  .molply-iframe-wrap.collapsed { height: 0; overflow: hidden; }
+  .molply-iframe { width: 100%; height: 100%; border: none; display: block; }
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+    padding: 10px 12px; background: #f8fafc; border-bottom: 1px solid var(--border);
+  }
+  @media (max-width: 1080px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .kpi-card {
+    background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 8px 11px;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .kpi-card.good { border-color: #a7f3d0; background: #f0fdf4; }
+  .kpi-card.warn { border-color: #fde68a; background: #fffbeb; }
+  .kpi-card.bad  { border-color: #fecdd3; background: #fff1f2; }
+  .kpi-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+  .kpi-val { font-size: 17px; font-weight: 800; color: var(--text); letter-spacing: -0.02em; }
+  .kpi-sub { font-size: 11px; color: var(--muted); }
+  .match-wrap { position: relative; width: 100%; height: 410px; background: #fff; user-select: none; }
+  .unexplained-bar {
+    padding: 8px 12px; background: #fffbeb; border-top: 1px solid #fde68a;
+    font-size: 12px; color: #92400e; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  }
+  .unexplained-bar.clean { background: #ecfdf5; border-top-color: #a7f3d0; color: #065f46; }
 </style>
 </head>
 <body>
@@ -367,6 +400,7 @@
 
   <div class="tabs" role="tablist">
     <button class="tab-btn active" data-tab="single" data-i18n="tabSingle">스펙트럼 분석</button>
+    <button class="tab-btn" data-tab="structure" data-i18n="tabStructure">구조 예측 &amp; 비교 (MolPly)</button>
     <button class="tab-btn" data-tab="compare" data-i18n="tabCompare">다중 비교 (Overlay/Stack)</button>
     <button class="tab-btn" data-tab="info" data-i18n="tabInfo">파라미터 &amp; 이력</button>
   </div>
@@ -842,6 +876,147 @@
         </div>
       </div>
     </section>
+
+    <!-- TAB 4: STRUCTURE PREDICTION & EXPERIMENTAL NMR MATCH (MOLPLY IFRAME) -->
+    <section id="tab-structure" class="tab-panel hidden" style="display:flex;flex-direction:column;gap:12px;">
+      <!-- 1. Live MolPly 2D Structure Editor Card -->
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">
+            <span data-i18n="molplyTitle">MolPly 2D 분자 구조 에디터 (실시간 연동)</span>
+            <span class="badge badge-amber" id="molplyConnBadge" data-i18n="molplyConnecting">○ MolPly 연결 대기</span>
+            <span class="badge badge-slate mono hidden" id="molplyFormulaBadge">-</span>
+            <span class="badge badge-teal mono hidden" id="molplyPredCountBadge">-</span>
+          </div>
+          <div class="actions">
+            <button class="btn btn-xs" id="btnMolplyCollapse" data-i18n="collapseEditor">에디터 접기</button>
+            <button class="btn btn-xs" id="btnMolplyReload" data-i18n="reloadEditor">새로고침</button>
+            <button class="btn btn-xs" id="btnMolplyUrlCfg" data-i18n="urlConfig">URL 설정</button>
+          </div>
+        </div>
+
+        <div class="molply-url-bar" id="molplyUrlBar">
+          <span style="font-weight:700;font-size:11.5px;">MolPly URL:</span>
+          <input type="text" id="molplyUrlInput" class="mono" style="flex:1;min-width:260px;" value="https://sbtimlee-git.github.io/molply/" />
+          <button class="btn btn-xs btn-primary" id="btnMolplyUrlApply" data-i18n="applyRange">적용</button>
+          <button class="btn btn-xs" id="btnMolplyUrlReset" data-i18n="calReset">기본값</button>
+        </div>
+
+        <div class="card-subbar">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:100%;">
+            <span class="mono" style="font-size:11px;font-weight:700;color:var(--muted);">SMILES:</span>
+            <input type="text" id="molplySmilesInput" class="mono" style="flex:1;min-width:220px;" placeholder="CCOC(=O)c1ccc(OC)cc1" value="CCOC(=O)c1ccc(OC)cc1" />
+            <button class="btn btn-xs btn-primary" id="btnLoadSmiles" data-i18n="loadSmiles">구조 불러오기 &amp; 예측</button>
+            <span style="color:#cbd5e1;">|</span>
+            <span style="font-size:11px;color:var(--muted);" data-i18n="quickPresets">빠른 예시:</span>
+            <button class="btn btn-xs" data-smiles-preset="CCOC(=O)c1ccc(OC)cc1" data-preset-name="Ethyl 4-methoxybenzoate">Ethyl 4-methoxybenzoate</button>
+            <button class="btn btn-xs" data-smiles-preset="CC(=O)Oc1ccccc1C(=O)O" data-preset-name="Aspirin">Aspirin</button>
+            <button class="btn btn-xs" data-smiles-preset="CC(C)Cc1ccc(C(C)C(=O)O)cc1" data-preset-name="Ibuprofen">Ibuprofen</button>
+          </div>
+        </div>
+
+        <div class="molply-iframe-wrap" id="molplyIframeWrap">
+          <iframe id="molplyIframe" class="molply-iframe" title="MolPly 2D Chemical Structure Editor" allow="clipboard-read; clipboard-write"></iframe>
+        </div>
+      </div>
+
+      <!-- 2. Experimental vs Predicted NMR Comparison Card -->
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">
+            <span data-i18n="matchChartTitle">실측 vs 예측 NMR 자동 비교 분석</span>
+            <span class="badge" id="matchExpBadge">-</span>
+            <span class="badge badge-rose" id="matchPredBadge">-</span>
+          </div>
+          <div class="actions">
+            <div class="seg-group" id="matchLayoutGroup">
+              <button class="btn btn-mode active" data-match-layout="mirror" data-i18n="matchMirror">미러 (위:실측 / 아래:예측)</button>
+              <button class="btn btn-mode" data-match-layout="overlay" data-i18n="matchOverlay">겹치기 (Overlay)</button>
+            </div>
+            <span style="font-size:11px;color:var(--muted);" data-i18n="matchTolLabel">허용오차(±ppm):</span>
+            <input type="number" id="matchTolInput" class="inline-input mono" value="0.45" step="0.05" min="0.05" style="width:58px;" />
+            <label class="chk-row" style="margin:0;">
+              <input type="checkbox" id="matchExclSolvChk" checked />
+              <span data-i18n="matchExclSolv">용매 제외</span>
+            </label>
+            <button class="btn btn-xs" id="btnMatchReset" data-i18n="resetView">전체 보기</button>
+            <button class="btn btn-xs mono" id="btnMatchYUp">Y ×2</button>
+            <button class="btn btn-xs mono" id="btnMatchYDown">Y ÷2</button>
+            <button class="btn btn-xs" id="btnMatchPng" data-i18n="exportPng">PNG 저장</button>
+          </div>
+        </div>
+
+        <!-- 4 Automated Match Verification KPIs -->
+        <div class="kpi-grid">
+          <div class="kpi-card" id="kpiScoreCard">
+            <div class="kpi-label" data-i18n="kpiScoreLabel">종합 구조 일치도</div>
+            <div class="kpi-val mono" id="kpiScoreVal">—</div>
+            <div class="kpi-sub" id="kpiScoreSub">-</div>
+          </div>
+          <div class="kpi-card" id="kpiCovCard">
+            <div class="kpi-label" data-i18n="kpiCovLabel">신호 매칭률 (Coverage)</div>
+            <div class="kpi-val mono" id="kpiCovVal">—</div>
+            <div class="kpi-sub" id="kpiCovSub">-</div>
+          </div>
+          <div class="kpi-card" id="kpiMaeCard">
+            <div class="kpi-label" data-i18n="kpiMaeLabel">화학적 이동 오차 (MAE)</div>
+            <div class="kpi-val mono" id="kpiMaeVal">—</div>
+            <div class="kpi-sub" id="kpiMaeSub">-</div>
+          </div>
+          <div class="kpi-card" id="kpiExtraCard">
+            <div class="kpi-label" data-i18n="kpiExtraLabel">미설명 실측 피크</div>
+            <div class="kpi-val mono" id="kpiExtraVal">—</div>
+            <div class="kpi-sub" id="kpiExtraSub">-</div>
+          </div>
+        </div>
+
+        <div class="match-wrap">
+          <canvas id="matchCanvas"></canvas>
+        </div>
+
+        <div class="status-bar">
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <span class="status-pill mono" id="matchCursorPpm">δ — ppm</span>
+            <span style="font-size:11px;color:#1e3a8a;font-weight:700;">■ <span data-i18n="legendExp">실측 (Experimental)</span></span>
+            <span style="font-size:11px;color:#e11d48;font-weight:700;">■ <span data-i18n="legendPred">예측 (MolPly Predicted)</span></span>
+            <span style="font-size:11px;color:#059669;font-weight:700;">┆ <span data-i18n="legendMatched">매칭 쌍</span></span>
+          </div>
+          <div class="mono" data-i18n="cmpHint">드래그: X축 줌 · 휠: Y축 세기 · 더블클릭: 초기화</div>
+        </div>
+      </div>
+
+      <!-- 3. Automated Signal-by-Signal Assignment & Verification Table -->
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">
+            <span data-i18n="matchTableTitle">예측 ↔ 실측 피크 자동 귀속 (Assignment) 및 오차 분석</span>
+            <span class="badge badge-teal mono" id="matchRowCountBadge">0</span>
+          </div>
+          <div class="actions">
+            <button class="btn btn-xs btn-primary" id="btnCopyMatchSummary" data-i18n="copyMatchSummary">분석 요약 복사</button>
+            <button class="btn btn-xs" id="btnExportMatchCsv">CSV</button>
+          </div>
+        </div>
+        <div class="tbl-wrap" style="max-height:320px;">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th data-i18n="thEnv">화학적 환경</th>
+                <th style="text-align:right;" data-i18n="thPredPpm">예측 δ (ppm)</th>
+                <th data-i18n="thMultJ">다중도 / J (Hz)</th>
+                <th style="text-align:right;" data-i18n="thExpPpm">실측 매칭 δ (ppm)</th>
+                <th style="text-align:right;" data-i18n="thDelta">오차 Δδ</th>
+                <th style="text-align:right;" data-i18n="thPredExpInt">예측 / 실측 적분</th>
+                <th data-i18n="thStatus">판정</th>
+              </tr>
+            </thead>
+            <tbody id="matchTbody"></tbody>
+          </table>
+        </div>
+        <div class="unexplained-bar clean" id="unexplainedBar">-</div>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -972,7 +1147,39 @@ const I18N = {
     runAutoInt: "∫ 자동 적분 실행",
     autoIntShort: "⚡ 자동 적분",
     toastAutoInt: (n, excl) => `자동 적분 완료: ${n}개 영역 검출` + (excl ? " (용매/H₂O 제외)" : ""),
-    toastAutoIntNone: "현재 표시 구간에서 적분할 신호를 찾지 못했습니다. 감도(%)를 낮춰보세요."
+    toastAutoIntNone: "현재 표시 구간에서 적분할 신호를 찾지 못했습니다. 감도(%)를 낮춰보세요.",
+    tabStructure: "구조 예측 & 비교 (MolPly)",
+    molplyTitle: "MolPly 2D 분자 구조 에디터 (실시간 연동)",
+    molplyConnecting: "○ MolPly 불러오는 중...",
+    molplyConnected: "● MolPly 실시간 연결됨",
+    collapseEditor: "에디터 접기",
+    expandEditor: "에디터 펼치기",
+    reloadEditor: "새로고침",
+    urlConfig: "URL 설정",
+    loadSmiles: "구조 불러오기 & 예측",
+    quickPresets: "빠른 예시:",
+    matchChartTitle: "실측 vs 예측 NMR 자동 비교 분석",
+    matchMirror: "미러 (위:실측 / 아래:예측)",
+    matchOverlay: "겹치기 (Overlay)",
+    matchTolLabel: "허용오차(±ppm):",
+    matchExclSolv: "용매 제외",
+    kpiScoreLabel: "종합 구조 일치도",
+    kpiCovLabel: "신호 매칭률 (Coverage)",
+    kpiMaeLabel: "화학적 이동 오차 (MAE)",
+    kpiExtraLabel: "미설명 실측 피크",
+    legendExp: "실측 (Experimental)",
+    legendPred: "예측 (MolPly Predicted)",
+    legendMatched: "매칭 쌍",
+    matchTableTitle: "예측 ↔ 실측 피크 자동 귀속 (Assignment) 및 오차 분석",
+    copyMatchSummary: "분석 요약 복사",
+    thEnv: "화학적 환경",
+    thPredPpm: "예측 δ (ppm)",
+    thMultJ: "다중도 / J (Hz)",
+    thExpPpm: "실측 매칭 δ (ppm)",
+    thDelta: "오차 Δδ",
+    thPredExpInt: "예측 / 실측 적분",
+    thStatus: "판정",
+    toastMatchCopied: "구조-NMR 비교 분석 요약이 클립보드에 복사되었습니다."
   },
   en: {
     dropOverlayTitle: "Drop Bruker NMR ZIP or Folder Here",
@@ -1092,7 +1299,39 @@ const I18N = {
     runAutoInt: "∫ Run Auto Integrate",
     autoIntShort: "⚡ Auto Integrate",
     toastAutoInt: (n, excl) => `Auto-integrated ${n} regions` + (excl ? " (solvent/H₂O excluded)" : ""),
-    toastAutoIntNone: "No signal regions detected in view. Try lowering sensitivity (%)."
+    toastAutoIntNone: "No signal regions detected in view. Try lowering sensitivity (%).",
+    tabStructure: "Structure & NMR Match (MolPly)",
+    molplyTitle: "MolPly 2D Chemical Structure Editor (Live Bridge)",
+    molplyConnecting: "○ Loading MolPly...",
+    molplyConnected: "● MolPly Live Connected",
+    collapseEditor: "Collapse Editor",
+    expandEditor: "Expand Editor",
+    reloadEditor: "Reload",
+    urlConfig: "URL Config",
+    loadSmiles: "Load & Predict",
+    quickPresets: "Quick Examples:",
+    matchChartTitle: "Experimental vs Predicted NMR Comparison",
+    matchMirror: "Mirror (Top: Exp / Bot: Pred)",
+    matchOverlay: "Overlay",
+    matchTolLabel: "Tolerance (±ppm):",
+    matchExclSolv: "Exclude Solvent",
+    kpiScoreLabel: "Overall Structure Match",
+    kpiCovLabel: "Signal Coverage",
+    kpiMaeLabel: "Chemical Shift MAE",
+    kpiExtraLabel: "Unexplained Exp Peaks",
+    legendExp: "Experimental",
+    legendPred: "MolPly Predicted",
+    legendMatched: "Matched Pair",
+    matchTableTitle: "Automated Peak Assignment & Deviation Analysis",
+    copyMatchSummary: "Copy Match Summary",
+    thEnv: "Chemical Environment",
+    thPredPpm: "Pred δ (ppm)",
+    thMultJ: "Mult / J (Hz)",
+    thExpPpm: "Matched Exp δ (ppm)",
+    thDelta: "Δδ (ppm)",
+    thPredExpInt: "Pred / Exp Int",
+    thStatus: "Status",
+    toastMatchCopied: "Structure-NMR match summary copied to clipboard."
   }
 };
 
@@ -3182,6 +3421,12 @@ function applyI18n() {
   updateModeHint();
   renderTables();
   renderCompareChips();
+  if (typeof updateMolPlyConnBadge === "function") updateMolPlyConnBadge();
+  const colBtn = document.getElementById("btnMolplyCollapse");
+  if (colBtn && typeof molplyState !== "undefined") {
+    colBtn.textContent = molplyState.collapsed ? t("expandEditor") : t("collapseEditor");
+  }
+  if (typeof renderMatchTableAndKpis === "function") renderMatchTableAndKpis();
 }
 
 function updateModeHint() {
@@ -3669,6 +3914,7 @@ function renderAll() {
   renderTables();
   renderCompareChips();
   if (state.activeTab === "compare") renderCompareCanvas();
+  if (state.activeTab === "structure") refreshStructureMatch(true);
   renderInfoTab();
 }
 
@@ -4174,6 +4420,7 @@ function init() {
       document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b === btn));
       document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("hidden", p.id !== `tab-${state.activeTab}`));
       if (state.activeTab === "single") renderMainSpectrum();
+      else if (state.activeTab === "structure") { ensureMolPlyIframeLoaded(); refreshStructureMatch(true); }
       else if (state.activeTab === "compare") { renderCompareChips(); renderCompareCanvas(); }
       else if (state.activeTab === "info") renderInfoTab();
     });
@@ -4570,9 +4817,11 @@ function init() {
 
   bindMainCanvasEvents();
   bindCompareCanvasEvents();
+  initMolPlyModule();
   window.addEventListener("resize", () => {
     if (state.activeTab === "single") renderMainSpectrum();
     else if (state.activeTab === "compare") renderCompareCanvas();
+    else if (state.activeTab === "structure") renderMatchCanvas();
   });
 
   // Load initial synthetic example so app is immediately alive
@@ -4582,6 +4831,12 @@ function init() {
   state.cmpSelectedIds = new Set(examples.map(e => e.id));
   applyI18n();
   renderAll();
+
+  // Pre-predict initial Example molecule (Ethyl 4-methoxybenzoate) so Match tab is instant
+  predictFromPayload({
+    smiles: "CCOC(=O)c1ccc(OC)cc1",
+    name: "Ethyl 4-methoxybenzoate"
+  }, false);
 
   // Optional same-origin ?zip=filename.zip autoload (useful for hosted samples & testing)
   const zipParam = new URLSearchParams(window.location.search).get("zip");
@@ -4601,6 +4856,1808 @@ function init() {
       }
     }).catch(err => showToast(`ZIP Load Error: ${err.message}`));
   }
+}
+
+// ----------------------------------------------------------------------------
+// 15. MOLPLY IFRAME BRIDGE, BUILT-IN 1H/13C NMR PREDICTOR & AUTO-MATCH ENGINE
+// ----------------------------------------------------------------------------
+const DEFAULT_MOLPLY_URL = "https://sbtimlee-git.github.io/molply/";
+
+const molplyState = {
+  baseUrl: (() => {
+    try { return localStorage.getItem("molply_nmr_embed_url") || DEFAULT_MOLPLY_URL; } catch { return DEFAULT_MOLPLY_URL; }
+  })(),
+  iframeLoaded: false,
+  connected: false,
+  collapsed: false,
+  pendingLoad: null,
+  currentPayload: null,
+  prediction: null, // { h1Signals, c13Signals, totalProtons, totalCarbons, formula, mw }
+  matchResult: null,
+  layout: "mirror", // mirror | overlay
+  tolH1: 0.45,
+  tolC13: 4.5,
+  exclSolvent: true,
+  viewHi: null,
+  viewLo: null,
+  yGain: 1.0,
+  drag: null,
+  hoverPpm: null,
+  highlightedSignalId: null,
+  lastExpId: null
+};
+
+// Element tables for MolGraph + formula/MW
+const EL_ATOMIC_NO = {
+  H:1, B:5, C:6, N:7, O:8, F:9, Si:14, P:15, S:16, Cl:17, Br:35, I:53
+};
+const EL_SYMBOL_BY_Z = {
+  1:"H", 5:"B", 6:"C", 7:"N", 8:"O", 9:"F", 14:"Si", 15:"P", 16:"S", 17:"Cl", 35:"Br", 53:"I"
+};
+const EL_VALENCE = { 1:1, 5:3, 6:4, 7:3, 8:2, 9:1, 14:4, 15:3, 16:2, 17:1, 35:1, 53:1 };
+const EL_MASS = { 1:1.008, 5:10.81, 6:12.011, 7:14.007, 8:15.999, 9:18.998, 14:28.085, 15:30.974, 16:32.06, 17:35.45, 35:79.904, 53:126.904 };
+
+function parseMolfileV2000(molfile) {
+  if (!molfile || typeof molfile !== "string") return null;
+  const lines = molfile.split(/\r?\n/);
+  if (lines.length < 5) return null;
+  const countsLine = lines[3] || "";
+  let nAtoms = parseInt(countsLine.slice(0, 3).trim(), 10);
+  let nBonds = parseInt(countsLine.slice(3, 6).trim(), 10);
+  if (!Number.isFinite(nAtoms) || !Number.isFinite(nBonds)) {
+    const parts = countsLine.trim().split(/\s+/);
+    nAtoms = parseInt(parts[0], 10);
+    nBonds = parseInt(parts[1], 10);
+  }
+  if (!Number.isFinite(nAtoms) || nAtoms <= 0 || lines.length < 4 + nAtoms) return null;
+
+  const atoms = [];
+  for (let i = 0; i < nAtoms; i++) {
+    const ln = lines[4 + i] || "";
+    let el = ln.slice(31, 34).trim();
+    if (!el) {
+      const p = ln.trim().split(/\s+/);
+      el = p[3] || "C";
+    }
+    const chgCode = parseInt(ln.slice(36, 39).trim(), 10) || 0;
+    const chgMap = { 0:0, 1:3, 2:2, 3:1, 5:-1, 6:-2, 7:-3 };
+    atoms.push({ el, charge: chgMap[chgCode] || 0, explicitH: null });
+  }
+
+  const bonds = [];
+  for (let i = 0; i < nBonds; i++) {
+    const ln = lines[4 + nAtoms + i] || "";
+    let a1 = parseInt(ln.slice(0, 3).trim(), 10) - 1;
+    let a2 = parseInt(ln.slice(3, 6).trim(), 10) - 1;
+    let order = parseInt(ln.slice(6, 9).trim(), 10) || 1;
+    if (!Number.isFinite(a1) || !Number.isFinite(a2)) {
+      const p = ln.trim().split(/\s+/);
+      a1 = parseInt(p[0], 10) - 1;
+      a2 = parseInt(p[1], 10) - 1;
+      order = parseInt(p[2], 10) || 1;
+    }
+    if (a1 >= 0 && a2 >= 0 && a1 < nAtoms && a2 < nAtoms && a1 !== a2) {
+      bonds.push({ a1, a2, order });
+    }
+  }
+
+  // Parse M  CHG formal charge overrides
+  for (let i = 4 + nAtoms + nBonds; i < lines.length; i++) {
+    const ln = lines[i];
+    if (!ln || ln.startsWith("M  END")) break;
+    if (ln.startsWith("M  CHG")) {
+      const parts = ln.slice(6).trim().split(/\s+/).map(Number);
+      const cnt = parts[0] || 0;
+      for (let k = 0; k < cnt; k++) {
+        const idx = (parts[1 + 2 * k] || 0) - 1;
+        const val = parts[2 + 2 * k] || 0;
+        if (idx >= 0 && idx < nAtoms) atoms[idx].charge = val;
+      }
+    }
+  }
+  return { atoms, bonds };
+}
+
+function parseSmilesSimple(smiles) {
+  if (!smiles || typeof smiles !== "string") return null;
+  const s = smiles.trim().split(/\s+/)[0];
+  if (!s) return null;
+  const atoms = [];
+  const bonds = [];
+  const stack = [];
+  const rings = new Map();
+  let prev = -1;
+  let nextOrder = 0; // 0 = default
+
+  const addAtom = (el, isArom, charge, explicitH) => {
+    const idx = atoms.length;
+    atoms.push({ el, isArom, charge: charge || 0, explicitH: explicitH ?? null });
+    if (prev >= 0) {
+      const order = nextOrder || ((isArom && atoms[prev].isArom) ? 4 : 1);
+      bonds.push({ a1: prev, a2: idx, order });
+    }
+    prev = idx;
+    nextOrder = 0;
+  };
+
+  let i = 0;
+  while (i < s.length) {
+    const ch = s[i];
+    if (ch === "(") { stack.push(prev); i++; continue; }
+    if (ch === ")") { prev = stack.length ? stack.pop() : -1; nextOrder = 0; i++; continue; }
+    if (ch === ".") { prev = -1; nextOrder = 0; i++; continue; }
+    if (ch === "-") { nextOrder = 1; i++; continue; }
+    if (ch === "=") { nextOrder = 2; i++; continue; }
+    if (ch === "#") { nextOrder = 3; i++; continue; }
+    if (ch === ":") { nextOrder = 4; i++; continue; }
+    if (ch === "/" || ch === "\\") { i++; continue; }
+
+    // Ring closure digit or %nn
+    if ((ch >= "0" && ch <= "9") || ch === "%") {
+      let rnum;
+      if (ch === "%") { rnum = s.slice(i + 1, i + 3); i += 3; }
+      else { rnum = ch; i++; }
+      if (rings.has(rnum)) {
+        const opened = rings.get(rnum);
+        rings.delete(rnum);
+        const order = nextOrder || opened.order || ((atoms[opened.idx].isArom && atoms[prev].isArom) ? 4 : 1);
+        if (opened.idx !== prev) bonds.push({ a1: opened.idx, a2: prev, order });
+      } else {
+        rings.set(rnum, { idx: prev, order: nextOrder });
+      }
+      nextOrder = 0;
+      continue;
+    }
+
+    // Bracket atom e.g. [nH], [O-], [N+], [Si], [C@@H]
+    if (ch === "[") {
+      const close = s.indexOf("]", i);
+      if (close < 0) break;
+      const body = s.slice(i + 1, close);
+      i = close + 1;
+      const m = /^\d*([A-Za-z][a-z]?)([@]*)(H\d*)?([+-]\d*|[+-]+)?/.exec(body);
+      if (m) {
+        const rawEl = m[1];
+        const isArom = rawEl[0] === rawEl[0].toLowerCase();
+        const el = isArom ? rawEl.toUpperCase() : rawEl;
+        let expH = 0;
+        if (m[3]) expH = m[3].length > 1 ? parseInt(m[3].slice(1), 10) : 1;
+        let chg = 0;
+        if (m[4]) {
+          if (/^[+-]\d+$/.test(m[4])) chg = parseInt(m[4], 10);
+          else chg = m[4].startsWith("+") ? m[4].length : -m[4].length;
+        }
+        addAtom(el, isArom, chg, expH);
+      }
+      continue;
+    }
+
+    // Two-letter organic subset Cl, Br
+    const two = s.slice(i, i + 2);
+    if (two === "Cl" || two === "Br") {
+      addAtom(two, false, 0, null);
+      i += 2;
+      continue;
+    }
+    // Single-letter aromatic lowercase
+    if ("bcnops".includes(ch)) {
+      addAtom(ch.toUpperCase(), true, 0, null);
+      i++;
+      continue;
+    }
+    // Single-letter organic uppercase
+    if ("BCNOPSFIH".includes(ch)) {
+      addAtom(ch, false, 0, null);
+      i++;
+      continue;
+    }
+    i++;
+  }
+  return atoms.length > 0 ? { atoms, bonds } : null;
+}
+
+function buildMolGraph(atomsIn, bondsIn) {
+  const n = atomsIn.length;
+  const atomicNo = atomsIn.map(a => EL_ATOMIC_NO[a.el] || 6);
+  const charge = atomsIn.map(a => a.charge || 0);
+  const adj = Array.from({ length: n }, () => []);
+  const bonds = bondsIn.map((b, idx) => ({ a1: b.a1, a2: b.a2, order: b.order, isArom: b.order === 4, idx }));
+  bonds.forEach((b, idx) => {
+    adj[b.a1].push({ to: b.a2, bondIdx: idx });
+    adj[b.a2].push({ to: b.a1, bondIdx: idx });
+  });
+
+  // Ring detection (sizes 3..7)
+  const ringSize = new Int32Array(n).fill(0);
+  const rings56 = [];
+  const ringKeys = new Set();
+
+  function findCycles(start, targetLen, path, visited) {
+    const cur = path[path.length - 1];
+    if (path.length === targetLen) {
+      if (adj[cur].some(e => e.to === start)) {
+        const key = [...path].sort((a, b) => a - b).join(",");
+        if (!ringKeys.has(key)) {
+          ringKeys.add(key);
+          if (targetLen === 5 || targetLen === 6) rings56.push([...path]);
+          for (const a of path) {
+            if (ringSize[a] === 0 || targetLen < ringSize[a]) ringSize[a] = targetLen;
+          }
+        }
+      }
+      return;
+    }
+    for (const e of adj[cur]) {
+      if (e.to < start || visited.has(e.to)) continue;
+      visited.add(e.to);
+      path.push(e.to);
+      findCycles(start, targetLen, path, visited);
+      path.pop();
+      visited.delete(e.to);
+    }
+  }
+  for (let len = 3; len <= 7; len++) {
+    for (let s = 0; s < n; s++) findCycles(s, len, [s], new Set([s]));
+  }
+
+  // 2-pass Huckel aromaticity perception (handles monocyclic & fused heteroaromatic systems)
+  const isAromAtom = new Uint8Array(n);
+  atomsIn.forEach((a, i) => { if (a.isArom) isAromAtom[i] = 1; });
+  bonds.forEach(b => { if (b.isArom) { isAromAtom[b.a1] = 1; isAromAtom[b.a2] = 1; } });
+
+  const hasDblInRing = (a, rSet) => adj[a].some(e => bonds[e.bondIdx].order === 2 && rSet.has(e.to));
+  const hasExoDbl = (a, rSet) => adj[a].some(e => bonds[e.bondIdx].order === 2 && !rSet.has(e.to));
+  for (let pass = 0; pass < 2; pass++) {
+    for (const ring of rings56) {
+      const rSet = new Set(ring);
+      let piSum = 0, valid = true;
+      for (const a of ring) {
+        const z = atomicNo[a];
+        const dblIn = hasDblInRing(a, rSet);
+        if (isAromAtom[a]) {
+          piSum += (z === 8 || z === 16) ? 2 : (z === 7 && ring.length === 5 && (atomsIn[a].explicitH >= 1 || adj[a].length >= 3) ? 2 : 1);
+          continue;
+        }
+        if (z === 6) {
+          if (dblIn) piSum += 1;
+          else if (hasExoDbl(a, rSet)) { valid = false; break; }
+          else { valid = false; break; }
+        } else if (z === 7) {
+          if (dblIn) piSum += 1;
+          else if (adj[a].length <= 3) piSum += 2;
+          else { valid = false; break; }
+        } else if (z === 8 || z === 16) {
+          if (!dblIn && adj[a].length === 2) piSum += 2;
+          else { valid = false; break; }
+        } else { valid = false; break; }
+      }
+      if (valid && piSum === 6) {
+        for (let i = 0; i < ring.length; i++) {
+          const u = ring[i], v = ring[(i + 1) % ring.length];
+          isAromAtom[u] = 1;
+          const edge = adj[u].find(e => e.to === v);
+          if (edge) bonds[edge.bondIdx].isArom = true;
+        }
+      }
+    }
+  }
+
+  // Implicit hydrogens & pi bond counts
+  const hydrogens = new Int32Array(n);
+  const piCount = new Int32Array(n);
+  for (let a = 0; a < n; a++) {
+    let boSum = 0, pi = 0, expH = 0, aromBonds = 0;
+    for (const e of adj[a]) {
+      const b = bonds[e.bondIdx];
+      if (atomicNo[e.to] === 1) { expH++; boSum += 1; continue; }
+      if (b.order === 4) { aromBonds++; boSum += 1.5; }
+      else {
+        boSum += b.order;
+        if (b.order === 2) pi += 1;
+        else if (b.order === 3) pi += 2;
+      }
+    }
+    if (aromBonds > 0 && pi === 0) pi = 1;
+    let impH;
+    if (atomsIn[a].explicitH !== null && atomsIn[a].explicitH !== undefined) {
+      impH = atomsIn[a].explicitH;
+    } else {
+      let val = EL_VALENCE[atomicNo[a]] || 0;
+      if (atomicNo[a] === 7 && charge[a] === 1) val = 4;
+      if (atomicNo[a] === 8 && charge[a] === -1) val = 1;
+      if (atomicNo[a] === 16 && boSum > 2) val = boSum <= 4 ? 4 : 6;
+      if (atomicNo[a] === 15 && boSum > 3) val = 5;
+      if (isAromAtom[a] && aromBonds >= 2 && atomicNo[a] === 6) {
+        impH = Math.max(0, 3 - (adj[a].length - expH));
+      } else if (isAromAtom[a] && aromBonds >= 2 && atomicNo[a] === 7) {
+        impH = 0; // Pyridine-like unless bracketed [nH]
+      } else {
+        impH = Math.max(0, Math.floor(val - boSum));
+      }
+    }
+    hydrogens[a] = impH + expH;
+    piCount[a] = pi;
+  }
+
+  // Weisfeiler-Lehman / Morgan Symmetry Ranking (6 iterations)
+  let ranks = Array.from({ length: n }, (_, a) => `${atomicNo[a]}_${hydrogens[a]}_${isAromAtom[a]}_${ringSize[a]}_${adj[a].length}`);
+  for (let iter = 0; iter < 6; iter++) {
+    const next = ranks.map((r, a) => {
+      const nbrs = adj[a]
+        .filter(e => atomicNo[e.to] !== 1)
+        .map(e => `${bonds[e.bondIdx].isArom ? "a" : bonds[e.bondIdx].order}:${ranks[e.to]}`)
+        .sort()
+        .join(",");
+      return `${r}|${nbrs}`;
+    });
+    const uniq = Array.from(new Set(next)).sort();
+    const map = new Map(uniq.map((s, idx) => [s, idx]));
+    ranks = next.map(s => map.get(s));
+  }
+
+  // Compute formula & molecular weight
+  const elCounts = new Map();
+  let mw = 0;
+  for (let a = 0; a < n; a++) {
+    const z = atomicNo[a];
+    if (z === 1) continue;
+    const sym = EL_SYMBOL_BY_Z[z] || "C";
+    elCounts.set(sym, (elCounts.get(sym) || 0) + 1);
+    mw += EL_MASS[z] || 12.011;
+    if (hydrogens[a] > 0) {
+      elCounts.set("H", (elCounts.get("H") || 0) + hydrogens[a]);
+      mw += hydrogens[a] * EL_MASS[1];
+    }
+  }
+  const hillOrder = ["C", "H", ...Array.from(elCounts.keys()).filter(k => k !== "C" && k !== "H").sort()];
+  const formula = hillOrder.filter(k => elCounts.get(k) > 0).map(k => `${k}${elCounts.get(k) > 1 ? elCounts.get(k) : ""}`).join("");
+
+  return {
+    formula,
+    mw,
+    getAllAtoms: () => n,
+    getAtomicNo: a => atomicNo[a],
+    getConnAtoms: a => adj[a].length,
+    getConnAtom: (a, i) => adj[a][i].to,
+    getConnBond: (a, i) => adj[a][i].bondIdx,
+    getBondOrder: b => bonds[b].order === 4 ? 1 : bonds[b].order,
+    isAromaticAtom: a => Boolean(isAromAtom[a]),
+    isAromaticBond: b => Boolean(bonds[b].isArom),
+    getAllHydrogens: a => hydrogens[a],
+    getAtomPi: a => piCount[a],
+    getAtomRingSize: a => ringSize[a],
+    getSymmetryRank: a => ranks[a]
+  };
+}
+
+// MolPly's exact built-in 1H / 13C NMR Chemical Shift Increment Tables & Rules
+const MP_H1_ALPHA = { F:3.55, Cl:2.45, Br:2.3, I:2.15, OH:2.45, OR:2.35, OAr:2.85, OCOR:3.1, NO2:3.4, NH2:1.6, NHR:1.65, NR2:1.55, NHCOR:2.25, NAr:2.15, SH:1.55, SR:1.5, SO2R:2.1, SOR:1.8, CN:1.4, CHO:1.3, COR:1.15, COOR:1.25, COOH:1.28, CONR2:1.15, Ar:1.35, "C=C":0.95, "C#C":1.1, CF3:1.15, SiR3:-0.7, CH3:0, R:0 };
+const MP_H1_BETA  = { F:0.4, Cl:0.45, Br:0.55, I:0.65, OH:0.35, OR:0.3, OAr:0.4, OCOR:0.35, NO2:0.65, NH2:0.2, NHR:0.2, NR2:0.2, NHCOR:0.28, NAr:0.3, SO2R:0.45, CN:0.38, COR:0.22, COOR:0.25, COOH:0.26, CONR2:0.22, Ar:0.32, "C=C":0.2, CF3:0.35 };
+const MP_H1_AROM  = { NO2:[0.95,0.26,0.38], CHO:[0.56,0.22,0.29], COOH:[0.8,0.16,0.25], COOR:[0.74,0.07,0.2], COR:[0.62,0.14,0.21], CONR2:[0.61,0.1,0.17], CN:[0.36,0.18,0.28], OH:[-0.56,-0.12,-0.45], OR:[-0.48,-0.09,-0.44], OAr:[-0.29,-0.05,-0.23], OCOR:[-0.25,0.03,-0.13], NH2:[-0.75,-0.25,-0.65], NHR:[-0.7,-0.22,-0.66], NR2:[-0.66,-0.18,-0.67], NHCOR:[0.12,-0.07,-0.28], NAr:[-0.25,-0.06,-0.35], F:[-0.29,-0.02,-0.23], Cl:[0.03,-0.02,-0.09], Br:[0.18,-0.08,-0.04], I:[0.39,-0.21,0], CH3:[-0.2,-0.12,-0.22], R:[-0.14,-0.06,-0.17], CF3:[0.32,0.14,0.2], Ar:[0.3,0.12,0.04], "C=C":[0.06,-0.03,-0.1], "C#C":[0.15,-0.02,-0.01], SH:[-0.08,-0.16,-0.22], SR:[-0.08,-0.1,-0.24], SO2R:[0.64,0.26,0.36], SOR:[0.4,0.15,0.15], SiR3:[0.22,-0.02,-0.02] };
+const MP_H1_ALK   = { R:[0.45,-0.22,-0.28], CH3:[0.45,-0.22,-0.28], Ar:[1.38,0.36,-0.07], "C=C":[1,-0.08,-0.2], "C#C":[0.47,0.38,0.12], OH:[1.22,-1.07,-1.21], OR:[1.22,-1.07,-1.21], OAr:[1.6,-0.8,-0.95], OCOR:[2.11,-0.35,-0.64], NR2:[0.8,-1.26,-1.21], NHR:[0.8,-1.26,-1.21], NH2:[0.8,-1.26,-1.21], NHCOR:[2.08,-0.57,-0.72], NAr:[1.1,-0.9,-0.9], NO2:[1.87,1.3,0.62], F:[1.54,-0.4,-1.02], Cl:[1.08,0.18,0.13], Br:[1.07,0.45,0.55], I:[1.14,0.81,0.88], CN:[0.27,0.75,0.55], CHO:[1.02,0.95,1.17], COR:[1.1,1.12,0.87], COOR:[0.8,0.98,0.46], COOH:[0.97,1.41,0.71], CONR2:[1.37,0.98,0.46], SH:[1.11,-0.29,-0.13], SR:[1.11,-0.29,-0.13], SO2R:[1.55,1.16,0.93], SOR:[1.27,0.67,0.41], CF3:[0.66,0.61,0.32], SiR3:[0.45,0.44,0.18] };
+const MP_C13_AROM = { OH:[26.9,-12.7,1.4,-7.3], OR:[31.4,-14.4,1,-7.7], OAr:[29,-9.4,1.6,-5.3], OCOR:[22.4,-7.1,0.4,-3.2], NH2:[18,-13.3,0.9,-9.8], NHR:[21,-15.5,0.8,-11], NR2:[22.5,-15.4,0.9,-11.5], NHCOR:[11.1,-9.9,0.2,-5.6], NAr:[14.5,-10.5,0.8,-7.5], NO2:[20,-4.8,0.9,5.8], F:[34.8,-12.9,1.4,-4.5], Cl:[6.2,0.4,1.3,-1.9], Br:[-5.5,3.4,1.7,-1.6], I:[-34.1,8.7,1.4,-1.4], CH3:[8.9,0.7,-0.1,-2.9], R:[15.6,-0.5,0,-2.6], CF3:[2.6,-3.3,0.3,3.2], CN:[-15.4,3.6,0.6,3.9], CHO:[8.6,1.3,0.6,5.5], COR:[9.1,0.1,0,4.2], COOH:[2.1,1.5,0,5.1], COOR:[2,1.2,-0.1,4.3], CONR2:[5.4,-0.5,0,3], Ar:[13.1,-1.1,0.4,-1.2], "C=C":[9.5,-2,0.2,-0.5], "C#C":[-6.1,3.8,0.4,-0.2], SH:[2.2,0.7,0.4,-3.1], SR:[10.2,-1.8,0.4,-3.6], SO2R:[12.3,-1.4,0.8,5.1], SOR:[17.6,-5,1.1,2.4], SiR3:[11.6,4.9,-0.7,0.4] };
+const MP_C13_ALPHA = { F:68, Cl:31, Br:20, I:-6, OH:49, OR:58, OAr:56, OCOR:52, NO2:63, NH2:29, NHR:36, NR2:41, NHCOR:34, NAr:35, SH:11, SR:20, SO2R:38, SOR:34, CN:4, CHO:31, COR:28, COOR:21, COOH:21.5, CONR2:22, Ar:23, "C=C":20, "C#C":4.5, CF3:24, SiR3:-2, CH3:9.1, R:9.1 };
+const MP_C13_BETA  = { F:8, Cl:10.5, Br:10.5, I:11, OH:9.5, OR:8.5, OAr:7.5, OCOR:7, NO2:4, NH2:11, NHR:9, NR2:7.5, NHCOR:8, CN:3, COR:3, COOR:3, COOH:3, CONR2:3, Ar:9.5, "C=C":7.5, CH3:9.4, R:9.4 };
+
+function mpCountDblO(g, a) {
+  let c = 0, deg = g.getConnAtoms(a);
+  for (let i = 0; i < deg; i++) {
+    if (g.getAtomicNo(g.getConnAtom(a, i)) === 8 && g.getBondOrder(g.getConnBond(a, i)) === 2) c++;
+  }
+  return c;
+}
+function mpIsCarbonyl(g, a) {
+  return g.getAtomicNo(a) === 6 && !g.isAromaticAtom(a) && mpCountDblO(g, a) >= 1;
+}
+function mpClassifySubst(g, a, parent) {
+  const z = g.getAtomicNo(a), deg = g.getConnAtoms(a);
+  if (z === 9) return "F";
+  if (z === 17) return "Cl";
+  if (z === 35) return "Br";
+  if (z === 53) return "I";
+  if (z === 14) return "SiR3";
+  if (z === 8) {
+    if (g.getAllHydrogens(a) >= 1) return "OH";
+    for (let i = 0; i < deg; i++) {
+      const nb = g.getConnAtom(a, i);
+      if (nb === parent) continue;
+      if (mpIsCarbonyl(g, nb)) return "OCOR";
+      if (g.isAromaticAtom(nb)) return "OAr";
+    }
+    return "OR";
+  }
+  if (z === 7) {
+    let oCnt = 0, hasCO = false, hasAr = false;
+    for (let i = 0; i < deg; i++) {
+      const nb = g.getConnAtom(a, i);
+      if (nb === parent) continue;
+      if (g.getAtomicNo(nb) === 8) oCnt++;
+      if (mpIsCarbonyl(g, nb)) hasCO = true;
+      if (g.isAromaticAtom(nb)) hasAr = true;
+    }
+    if (oCnt >= 2) return "NO2";
+    if (hasCO) return "NHCOR";
+    if (hasAr) return "NAr";
+    const h = g.getAllHydrogens(a);
+    return h >= 2 ? "NH2" : (h === 1 ? "NHR" : "NR2");
+  }
+  if (z === 16) {
+    const o2 = mpCountDblO(g, a);
+    return o2 >= 2 ? "SO2R" : (o2 === 1 ? "SOR" : (g.getAllHydrogens(a) >= 1 ? "SH" : "SR"));
+  }
+  if (z === 6) {
+    if (g.isAromaticAtom(a)) return "Ar";
+    let fCnt = 0;
+    for (let i = 0; i < deg; i++) {
+      const nb = g.getConnAtom(a, i);
+      if (nb !== parent && g.getAtomicNo(nb) === 9) fCnt++;
+    }
+    if (fCnt >= 3) return "CF3";
+    for (let i = 0; i < deg; i++) {
+      const nb = g.getConnAtom(a, i);
+      if (nb === parent) continue;
+      if (g.getBondOrder(g.getConnBond(a, i)) === 3) {
+        if (g.getAtomicNo(nb) === 7) return "CN";
+        if (g.getAtomicNo(nb) === 6) return "C#C";
+      }
+    }
+    if (mpIsCarbonyl(g, a)) {
+      if (g.getAllHydrogens(a) >= 1) return "CHO";
+      for (let i = 0; i < deg; i++) {
+        const nb = g.getConnAtom(a, i), b = g.getConnBond(a, i);
+        if (nb === parent || g.getBondOrder(b) === 2) continue;
+        if (g.getAtomicNo(nb) === 8) return g.getAllHydrogens(nb) >= 1 ? "COOH" : "COOR";
+        if (g.getAtomicNo(nb) === 7) return "CONR2";
+      }
+      return "COR";
+    }
+    for (let i = 0; i < deg; i++) {
+      const nb = g.getConnAtom(a, i), b = g.getConnBond(a, i);
+      if (nb !== parent && g.getBondOrder(b) === 2 && g.getAtomicNo(nb) === 6) return "C=C";
+    }
+    return deg === 1 && g.getAllHydrogens(a) === 3 ? "CH3" : "R";
+  }
+  return "R";
+}
+
+function mpBfsDist(g, start, maxD) {
+  const dist = new Map([[start, 0]]);
+  const q = [start];
+  for (let qi = 0; qi < q.length; qi++) {
+    const u = q[qi], d = dist.get(u);
+    if (d >= maxD) continue;
+    const deg = g.getConnAtoms(u);
+    for (let i = 0; i < deg; i++) {
+      const v = g.getConnAtom(u, i);
+      if (!dist.has(v)) { dist.set(v, d + 1); q.push(v); }
+    }
+  }
+  return dist;
+}
+
+function mpAromDist(g, start) {
+  const dist = new Map([[start, 0]]);
+  const q = [start];
+  for (let qi = 0; qi < q.length; qi++) {
+    const u = q[qi], d = dist.get(u);
+    if (d >= 3) continue;
+    const deg = g.getConnAtoms(u);
+    for (let i = 0; i < deg; i++) {
+      const v = g.getConnAtom(u, i), b = g.getConnBond(u, i);
+      if (g.isAromaticBond(b) && g.isAromaticAtom(v) && !dist.has(v)) {
+        dist.set(v, d + 1); q.push(v);
+      }
+    }
+  }
+  return dist;
+}
+
+function mpHeteroRingBase(g, a, nuc) {
+  const rSize = g.getAtomRingSize(a), ad = mpAromDist(g, a);
+  let nAlpha = false, nBeta = false, nGamma = false, nhAlpha = false, oAlpha = false, sAlpha = false, hetCnt = 0;
+  for (const [u, d] of ad.entries()) {
+    if (d === 0) continue;
+    const z = g.getAtomicNo(u);
+    if (z === 7 || z === 8 || z === 16) {
+      hetCnt++;
+      if (z === 7) {
+        const isPyrroleLike = g.getAllHydrogens(u) >= 1 || g.getConnAtoms(u) >= 3;
+        if (d === 1) { if (isPyrroleLike && rSize === 5) nhAlpha = true; else nAlpha = true; }
+        else if (d === 2) nBeta = true;
+        else if (d === 3) nGamma = true;
+      } else if (z === 8 && d === 1) oAlpha = true;
+      else if (z === 16 && d === 1) sAlpha = true;
+    }
+  }
+  if (rSize === 5) {
+    if (oAlpha) return nuc === "1H" ? { base:7.42, ringLabel:"Furan α" } : { base:142.8, ringLabel:"Furan C2" };
+    if (sAlpha) return nuc === "1H" ? { base:7.30, ringLabel:"Thiophene α" } : { base:125.4, ringLabel:"Thiophene C2" };
+    if (nhAlpha && nAlpha) return nuc === "1H" ? { base:7.72, ringLabel:"Imidazole C2" } : { base:135.5, ringLabel:"Imidazole C2" };
+    if (nhAlpha) return nuc === "1H" ? { base:6.72, ringLabel:"Pyrrole/Indole α" } : { base:120.0, ringLabel:"Pyrrole/Indole C2" };
+    if (nAlpha) return nuc === "1H" ? { base:7.65, ringLabel:"Heteroaryl 5-ring" } : { base:139.0, ringLabel:"Heteroaryl 5-ring" };
+    if (hetCnt > 0) return nuc === "1H" ? { base:6.45, ringLabel:"Heteroaryl 5-ring β" } : { base:111.5, ringLabel:"Heteroaryl 5-ring β" };
+  }
+  if (rSize === 6 && hetCnt > 0) {
+    if (nAlpha) return nuc === "1H" ? { base:8.55, ringLabel:"Pyridine α" } : { base:149.8, ringLabel:"Pyridine C2" };
+    if (nGamma) return nuc === "1H" ? { base:7.68, ringLabel:"Pyridine γ" } : { base:136.0, ringLabel:"Pyridine C4" };
+    if (nBeta)  return nuc === "1H" ? { base:7.29, ringLabel:"Pyridine β" } : { base:123.8, ringLabel:"Pyridine C3" };
+  }
+  return nuc === "1H" ? { base:7.26, ringLabel:"Aromatic C-H" } : { base:128.5, ringLabel:"Aromatic C" };
+}
+
+function mpPredictH1Atom(g, a) {
+  const z = g.getAtomicNo(a), deg = g.getConnAtoms(a);
+  if (z === 8) {
+    for (let i = 0; i < deg; i++) {
+      const nb = g.getConnAtom(a, i);
+      if (mpIsCarbonyl(g, nb)) return { shift:11.5, exchangeable:true, environment:"Carboxylic acid -COOH" };
+      if (g.isAromaticAtom(nb)) return { shift:6.8, exchangeable:true, environment:"Phenol Ar-OH" };
+    }
+    return { shift:2.8, exchangeable:true, environment:"Alcohol -OH" };
+  }
+  if (z === 7) {
+    if (g.isAromaticAtom(a)) return { shift:9.2, exchangeable:true, environment:"Heteroaromatic N-H" };
+    for (let i = 0; i < deg; i++) {
+      const nb = g.getConnAtom(a, i);
+      if (mpIsCarbonyl(g, nb)) return { shift:7.85, exchangeable:true, environment:"Amide -CONH-" };
+      if (g.isAromaticAtom(nb)) return { shift:3.9, exchangeable:true, environment:"Aniline Ar-NH" };
+    }
+    return { shift:1.85, exchangeable:true, environment:"Amine -NH" };
+  }
+  if (z === 16) return { shift:1.6, exchangeable:true, environment:"Thiol -SH" };
+  if (mpIsCarbonyl(g, a)) {
+    for (let i = 0; i < deg; i++) {
+      const nb = g.getConnAtom(a, i), b = g.getConnBond(a, i);
+      if (g.getBondOrder(b) === 2) continue;
+      if (g.getAtomicNo(nb) === 8) return { shift:8.08, exchangeable:false, environment:"Formate H-C(=O)O-" };
+      if (g.getAtomicNo(nb) === 7) return { shift:8.15, exchangeable:false, environment:"Formamide H-C(=O)N-" };
+      if (g.isAromaticAtom(nb)) return { shift:10.02, exchangeable:false, environment:"Aryl aldehyde Ar-CHO" };
+    }
+    return { shift:9.75, exchangeable:false, environment:"Aldehyde -CHO" };
+  }
+  if (g.isAromaticAtom(a)) {
+    const { base, ringLabel } = mpHeteroRingBase(g, a, "1H");
+    let sh = base;
+    const ad = mpAromDist(g, a);
+    for (const [u, d] of ad.entries()) {
+      if (d < 1 || d > 3) continue;
+      const uDeg = g.getConnAtoms(u);
+      for (let i = 0; i < uDeg; i++) {
+        const nb = g.getConnAtom(u, i), b = g.getConnBond(u, i);
+        if (g.isAromaticBond(b)) continue;
+        const inc = MP_H1_AROM[mpClassifySubst(g, nb, u)];
+        if (inc) sh += inc[d - 1];
+      }
+    }
+    return { shift:Math.max(5.5, Math.min(10.5, sh)), exchangeable:false, environment:ringLabel };
+  }
+  if (g.getAtomPi(a) === 2) {
+    let sh = 1.95;
+    for (let i = 0; i < deg; i++) {
+      const nb = g.getConnAtom(a, i), b = g.getConnBond(a, i);
+      if (g.getBondOrder(b) === 3) {
+        const nDeg = g.getConnAtoms(nb);
+        for (let k = 0; k < nDeg; k++) {
+          const x = g.getConnAtom(nb, k);
+          if (x === a) continue;
+          const cls = mpClassifySubst(g, x, nb);
+          sh += cls === "Ar" ? 1.05 : (cls === "COR" || cls === "COOR" || cls === "COOH" ? 0.95 : 0.15);
+        }
+      }
+    }
+    return { shift:sh, exchangeable:false, environment:"Alkyne ≡C-H" };
+  }
+  if (g.getAtomPi(a) === 1) {
+    let sh = 5.25, partner = -1;
+    for (let i = 0; i < deg; i++) {
+      const nb = g.getConnAtom(a, i), b = g.getConnBond(a, i);
+      if (g.getBondOrder(b) === 2 && g.getAtomicNo(nb) === 6) { partner = nb; break; }
+    }
+    for (let i = 0; i < deg; i++) {
+      const nb = g.getConnAtom(a, i);
+      if (nb === partner) continue;
+      sh += MP_H1_ALK[mpClassifySubst(g, nb, a)]?.[0] ?? 0.45;
+    }
+    if (partner >= 0) {
+      const pDeg = g.getConnAtoms(partner), subs = [];
+      for (let i = 0; i < pDeg; i++) {
+        const x = g.getConnAtom(partner, i);
+        if (x !== a) subs.push(mpClassifySubst(g, x, partner));
+      }
+      if (subs.length === 1 && MP_H1_ALK[subs[0]]) sh += (MP_H1_ALK[subs[0]][1] + MP_H1_ALK[subs[0]][2]) * 0.5;
+      else if (subs.length >= 2) {
+        if (MP_H1_ALK[subs[0]]) sh += MP_H1_ALK[subs[0]][1];
+        if (MP_H1_ALK[subs[1]]) sh += MP_H1_ALK[subs[1]][2];
+      }
+    }
+    return { shift:Math.max(3.8, Math.min(9.2, sh)), exchangeable:false, environment:"Alkene =C-H" };
+  }
+  const hCnt = g.getAllHydrogens(a);
+  let sh = hCnt >= 3 ? 0.86 : (hCnt === 2 ? 1.25 : 1.50);
+  const alphas = [];
+  let betaSum = 0;
+  for (let i = 0; i < deg; i++) {
+    const nb = g.getConnAtom(a, i);
+    const cls = mpClassifySubst(g, nb, a);
+    const inc = MP_H1_ALPHA[cls] ?? 0;
+    if (inc !== 0) alphas.push(inc);
+    if ((cls === "R" || cls === "CH3") && g.getAtomicNo(nb) === 6 && !g.isAromaticAtom(nb)) {
+      const nDeg = g.getConnAtoms(nb);
+      for (let k = 0; k < nDeg; k++) {
+        const x = g.getConnAtom(nb, k);
+        if (x === a) continue;
+        betaSum += MP_H1_BETA[mpClassifySubst(g, x, nb)] ?? 0;
+      }
+    }
+  }
+  alphas.sort((u, v) => Math.abs(v) - Math.abs(u));
+  alphas.forEach((v, idx) => { sh += idx === 0 ? v : v * 0.82; });
+  sh += Math.min(betaSum, 1.35);
+  const rs = g.getAtomRingSize(a);
+  if (rs === 3) sh -= 0.7;
+  else if (rs === 4) sh += 0.35;
+  return { shift:Math.max(0.1, Math.min(8.5, sh)), exchangeable:false, environment:hCnt >= 3 ? "Methyl -CH₃" : (hCnt === 2 ? "Methylene -CH₂-" : "Methine >CH-") };
+}
+
+function mpPredictC13Atom(g, a) {
+  const deg = g.getConnAtoms(a);
+  if (mpIsCarbonyl(g, a)) {
+    let hasO = false, hasOH = false, hasN = false, hasCl = false, hasAr = false, oCnt = 0, nCnt = 0;
+    for (let i = 0; i < deg; i++) {
+      const nb = g.getConnAtom(a, i), b = g.getConnBond(a, i);
+      if (g.getBondOrder(b) === 2) continue;
+      const z = g.getAtomicNo(nb);
+      if (z === 8) { hasO = true; oCnt++; if (g.getAllHydrogens(nb) >= 1) hasOH = true; }
+      else if (z === 7) { hasN = true; nCnt++; }
+      else if (z === 17) hasCl = true;
+      else if (g.isAromaticAtom(nb)) hasAr = true;
+    }
+    if (oCnt >= 2) return { shift:154.5, environment:"Carbonate C=O" };
+    if (nCnt >= 2) return { shift:158.0, environment:"Urea C=O" };
+    if (hasO && hasN) return { shift:156.0, environment:"Carbamate C=O" };
+    if (hasCl) return { shift:170.5, environment:"Acyl chloride C=O" };
+    if (g.getAllHydrogens(a) >= 1) return { shift:hasAr ? 192.0 : 201.5, environment:"Aldehyde C=O" };
+    if (hasOH) return { shift:hasAr ? 170.8 : 177.5, environment:"Carboxylic acid C=O" };
+    if (hasO)  return { shift:hasAr ? 166.5 : 171.0, environment:"Ester C=O" };
+    if (hasN)  return { shift:hasAr ? 167.5 : 171.5, environment:"Amide C=O" };
+    return { shift:hasAr ? 197.5 : 208.5, environment:"Ketone C=O" };
+  }
+  if (g.isAromaticAtom(a)) {
+    const { base, ringLabel } = mpHeteroRingBase(g, a, "13C");
+    let sh = base;
+    const ad = mpAromDist(g, a);
+    for (const [u, d] of ad.entries()) {
+      if (d > 3) continue;
+      const uDeg = g.getConnAtoms(u);
+      for (let i = 0; i < uDeg; i++) {
+        const nb = g.getConnAtom(u, i), b = g.getConnBond(u, i);
+        if (g.isAromaticBond(b)) continue;
+        const inc = MP_C13_AROM[mpClassifySubst(g, nb, u)];
+        if (inc) sh += inc[d];
+      }
+    }
+    return { shift:Math.max(90, Math.min(180, sh)), environment:g.getAllHydrogens(a) === 0 ? `${ringLabel} (quat)` : ringLabel };
+  }
+  if (g.getAtomPi(a) === 2) {
+    for (let i = 0; i < deg; i++) {
+      if (g.getBondOrder(g.getConnBond(a, i)) === 3 && g.getAtomicNo(g.getConnAtom(a, i)) === 7) {
+        return { shift:118.0, environment:"Nitrile -C≡N" };
+      }
+    }
+    return { shift:g.getAllHydrogens(a) >= 1 ? 71.5 : 81.5, environment:"Alkyne C≡C" };
+  }
+  if (g.getAtomPi(a) === 1) {
+    let sh = 123.3, partner = -1;
+    for (let i = 0; i < deg; i++) {
+      const nb = g.getConnAtom(a, i);
+      if (g.getBondOrder(g.getConnBond(a, i)) === 2 && g.getAtomicNo(nb) === 6) { partner = nb; break; }
+    }
+    for (let i = 0; i < deg; i++) {
+      const nb = g.getConnAtom(a, i);
+      if (nb === partner) continue;
+      const cls = mpClassifySubst(g, nb, a);
+      sh += (cls === "OR" || cls === "OH" || cls === "OCOR") ? 26 : (cls === "NR2" || cls === "NHCOR") ? 16 : cls === "Ar" ? 13 : (cls === "COOR" || cls === "COR" || cls === "COOH") ? 6 : cls === "Cl" ? 3 : 10.6;
+    }
+    if (partner >= 0) {
+      const pDeg = g.getConnAtoms(partner);
+      for (let i = 0; i < pDeg; i++) {
+        const x = g.getConnAtom(partner, i);
+        if (x === a) continue;
+        const cls = mpClassifySubst(g, x, partner);
+        if (cls === "OR" || cls === "OH" || cls === "OCOR") sh -= 28;
+        else if (cls === "NR2") sh -= 22;
+        else if (cls === "COOR" || cls === "COR" || cls === "COOH") sh += 7;
+        else sh -= cls === "Ar" ? 11 : 7.9;
+      }
+    }
+    return { shift:Math.max(85, Math.min(168, sh)), environment:"Alkene C=C" };
+  }
+  let sh = -2.3, alphas = [], betaSum = 0, gammaC = 0;
+  for (let i = 0; i < deg; i++) {
+    const nb = g.getConnAtom(a, i);
+    const cls = mpClassifySubst(g, nb, a);
+    alphas.push(MP_C13_ALPHA[cls] ?? 9.1);
+    if (g.getAtomicNo(nb) === 6 && !g.isAromaticAtom(nb)) {
+      const nDeg = g.getConnAtoms(nb);
+      for (let k = 0; k < nDeg; k++) {
+        const x = g.getConnAtom(nb, k);
+        if (x === a) continue;
+        betaSum += MP_C13_BETA[mpClassifySubst(g, x, nb)] ?? 0;
+        if (g.getAtomicNo(x) === 6) {
+          const xDeg = g.getConnAtoms(x);
+          for (let m = 0; m < xDeg; m++) {
+            const y = g.getConnAtom(x, m);
+            if (y !== nb && g.getAtomicNo(y) === 6) gammaC++;
+          }
+        }
+      }
+    }
+  }
+  alphas.sort((u, v) => Math.abs(v) - Math.abs(u));
+  alphas.forEach((v, idx) => { sh += idx === 0 ? v : v * 0.85; });
+  sh += Math.min(betaSum, 28) - Math.min(gammaC, 4) * 2.5;
+  const rs = g.getAtomRingSize(a);
+  if (rs === 3) sh -= 14;
+  else if (rs === 4) sh -= 3.5;
+  const hCnt = g.getAllHydrogens(a);
+  return { shift:Math.max(0.5, Math.min(130, sh)), environment:hCnt >= 3 ? "Aliphatic CH₃" : (hCnt === 2 ? "Aliphatic CH₂" : (hCnt === 1 ? "Aliphatic CH" : "Quaternary C")) };
+}
+
+function mpFormatMult(couplings, exchangeable) {
+  if (exchangeable) return "br s";
+  if (!couplings || couplings.length === 0) return "s";
+  const sorted = [...couplings].sort((a, b) => b.jHz - a.jHz);
+  const grouped = [];
+  for (const c of sorted) {
+    const f = grouped.find(x => Math.abs(x.jHz - c.jHz) <= 0.6);
+    if (f) f.n += c.nProtons;
+    else grouped.push({ jHz: c.jHz, n: c.nProtons });
+  }
+  if (grouped.length > 3) return "m";
+  const sym = n => n === 1 ? "d" : n === 2 ? "t" : n === 3 ? "q" : n === 4 ? "quint" : n === 5 ? "sext" : n === 6 ? "sept" : "m";
+  if (grouped.length === 1) return sym(grouped[0].n);
+  if (grouped.some(x => x.n >= 4)) return "m";
+  return grouped.map(x => sym(x.n)).join("");
+}
+
+function predictNmrFromGraph(g) {
+  const n = g.getAllAtoms();
+  const hGroups = new Map();
+  let totalProtons = 0;
+  for (let a = 0; a < n; a++) {
+    if (g.getAtomicNo(a) === 1) continue;
+    const h = g.getAllHydrogens(a);
+    if (h <= 0) continue;
+    totalProtons += h;
+    const rank = g.getSymmetryRank(a);
+    const ex = hGroups.get(rank);
+    if (ex) { ex.indices.push(a); ex.totalH += h; }
+    else hGroups.set(rank, { indices:[a], totalH:h, repIdx:a });
+  }
+  const hRaw = [];
+  for (const [rank, info] of hGroups.entries()) {
+    const r = mpPredictH1Atom(g, info.repIdx);
+    hRaw.push({ rank, id:`h1_r${rank}`, shift:Number(r.shift.toFixed(2)), integration:info.totalH, exchangeable:r.exchangeable, environment:r.environment, repIdx:info.repIdx });
+  }
+  hRaw.sort((a, b) => b.shift - a.shift);
+  const byRank = new Map(hRaw.map(x => [x.rank, x]));
+
+  const h1Signals = hRaw.map((sig, idx) => {
+    const couplings = [];
+    if (!sig.exchangeable) {
+      const u = sig.repIdx, uArom = g.isAromaticAtom(u), uPi = g.getAtomPi(u);
+      const dists = mpBfsDist(g, u, 2);
+      const cMap = new Map();
+      for (const [v, d] of dists.entries()) {
+        if (d === 0 || v === u) continue;
+        const vr = g.getSymmetryRank(v);
+        if (vr === sig.rank) continue;
+        const partner = byRank.get(vr);
+        if (!partner || partner.exchangeable) continue;
+        const vH = g.getAllHydrogens(v);
+        if (vH <= 0) continue;
+        let jHz = 0;
+        if (d === 1) {
+          jHz = (uArom && g.isAromaticAtom(v)) ? (g.getAtomRingSize(u) === 5 ? 4.2 : 7.8)
+            : (uPi === 1 && g.getAtomPi(v) === 1 && !uArom) ? 14.5 : 7.1;
+        } else if (d === 2 && uArom && g.isAromaticAtom(v) && mpAromDist(g, u).get(v) === 2 && g.getAtomRingSize(u) === 6) {
+          jHz = 1.8;
+        }
+        if (jHz > 0) {
+          const key = `${partner.id}_${jHz.toFixed(1)}`;
+          const prev = cMap.get(key);
+          if (prev) prev.nProtons += vH;
+          else cMap.set(key, { jHz, nProtons:vH, partnerId:partner.id });
+        }
+      }
+      couplings.push(...Array.from(cMap.values()).sort((a, b) => b.jHz - a.jHz));
+    }
+    return {
+      id: sig.id,
+      label: `H${idx + 1}`,
+      shift: sig.shift,
+      integration: sig.integration,
+      multiplicity: mpFormatMult(couplings, sig.exchangeable),
+      couplings,
+      exchangeable: sig.exchangeable,
+      environment: sig.environment
+    };
+  });
+
+  const cGroups = new Map();
+  let totalCarbons = 0;
+  for (let a = 0; a < n; a++) {
+    if (g.getAtomicNo(a) !== 6) continue;
+    totalCarbons++;
+    const rank = g.getSymmetryRank(a);
+    const ex = cGroups.get(rank);
+    if (ex) ex.indices.push(a);
+    else cGroups.set(rank, { indices:[a], repIdx:a });
+  }
+  const c13Signals = Array.from(cGroups.entries()).map(([rank, info]) => {
+    const r = mpPredictC13Atom(g, info.repIdx);
+    return {
+      id: `c13_r${rank}`,
+      label: "",
+      shift: Number(r.shift.toFixed(1)),
+      count: info.indices.length,
+      hCount: g.getAllHydrogens(info.repIdx),
+      environment: r.environment
+    };
+  }).sort((a, b) => b.shift - a.shift);
+  c13Signals.forEach((s, i) => { s.label = `C${i + 1}`; });
+
+  return { h1Signals, c13Signals, totalProtons, totalCarbons, formula: g.formula, mw: g.mw };
+}
+
+// Synthesize realistic Lorentzian predicted spectrum (with Pascal multiplet splitting for 1H)
+function synthesizePredictedSpectrum(pred, nucleus, sf, hi, lo, nPts = 4096) {
+  const arr = new Float64Array(nPts);
+  if (!pred) return arr;
+  const sw = hi - lo;
+  if (sw <= 0) return arr;
+  const is13C = nucleus === "13C";
+  const signals = is13C ? pred.c13Signals : pred.h1Signals;
+
+  const lines = [];
+  for (const sig of signals) {
+    if (is13C) {
+      const amp = sig.count * (sig.hCount > 0 ? 1.0 : 0.45);
+      lines.push({ ppm: sig.shift, amp, hw: 0.14 });
+    } else {
+      let sub = [{ ppm: sig.shift, weight: 1.0 }];
+      if (!sig.exchangeable && sig.couplings && sig.couplings.length) {
+        for (const c of sig.couplings.slice(0, 3)) {
+          const jPpm = c.jHz / Math.max(60, sf);
+          const m = Math.min(6, c.nProtons);
+          // Pascal row for m equivalent neighbors
+          const coeffs = [1];
+          for (let k = 1; k <= m; k++) coeffs.push(coeffs[k - 1] * (m - k + 1) / k);
+          const sumC = coeffs.reduce((a, b) => a + b, 0);
+          const next = [];
+          for (const pt of sub) {
+            for (let k = 0; k <= m; k++) {
+              next.push({ ppm: pt.ppm + (k - m / 2) * jPpm, weight: pt.weight * (coeffs[k] / sumC) });
+            }
+          }
+          sub = next;
+        }
+      }
+      const hw = sig.exchangeable ? 0.045 : 0.008;
+      for (const pt of sub) {
+        lines.push({ ppm: pt.ppm, amp: sig.integration * pt.weight / hw, hw });
+      }
+    }
+  }
+
+  for (const ln of lines) {
+    const span = ln.hw * 22;
+    const i0 = Math.max(0, Math.floor(((hi - (ln.ppm + span)) / sw) * (nPts - 1)));
+    const i1 = Math.min(nPts - 1, Math.ceil(((hi - (ln.ppm - span)) / sw) * (nPts - 1)));
+    const hw2 = ln.hw * ln.hw;
+    for (let i = i0; i <= i1; i++) {
+      const ppm = hi - (i / (nPts - 1)) * sw;
+      const dx = ppm - ln.ppm;
+      arr[i] += ln.amp / (1 + (dx * dx) / hw2);
+    }
+  }
+  return arr;
+}
+
+// Build solvent exclusion bands for experimental feature extraction
+function getSolventExclusionBands(exp, exclSolvent) {
+  if (!exclSolvent) return [];
+  const is13C = exp.nucleus === "13C";
+  const solvKey = state.solventOverride === "AUTO" ? exp.solventKey : state.solventOverride;
+  const entry = SOLVENT_DB[solvKey];
+  const targets = [];
+  if (entry) {
+    const list = is13C ? entry.c13 : entry.h1;
+    for (const m of list) targets.push({ ppm: m.ppm, isTms: false });
+  }
+  targets.push({ ppm: 0.0, isTms: true });
+
+  const bands = [];
+  const searchHalf = is13C ? 1.8 : 0.15;
+  const baseExclHalf = is13C ? 2.2 : 0.22;
+  for (const tgt of targets) {
+    const iA = ppmToIndex(exp, tgt.ppm + searchHalf);
+    const iB = ppmToIndex(exp, tgt.ppm - searchHalf);
+    let bestI = -1, bestV = exp.noiseSigma * 12;
+    for (let i = Math.min(iA, iB); i <= Math.max(iA, iB); i++) {
+      if (exp.real[i] > bestV) { bestV = exp.real[i]; bestI = i; }
+    }
+    const center = bestI >= 0 ? indexToPpm(exp, bestI) : tgt.ppm;
+    const halfW = tgt.isTms ? (is13C ? 0.6 : 0.08) : baseExclHalf;
+    bands.push([center + halfW, center - halfW]);
+  }
+  return bands;
+}
+
+// Silent experimental signal extractor (uses user's integrals/peaks if present, else auto-detects)
+function extractExperimentalSignalsForMatch(exp, exclSolvent) {
+  const is13C = exp.nucleus === "13C";
+  const exclBands = getSolventExclusionBands(exp, exclSolvent);
+  const isExcl = (p) => exclBands.some(([hi, lo]) => p <= hi && p >= lo);
+
+  // 1H: prefer integral regions (either existing or freshly detected without mutating exp.integrals)
+  if (!is13C) {
+    let regions = [];
+    if (exp.integrals.length > 0) {
+      regions = exp.integrals.map(it => ({ hi: it.hi, lo: it.lo, area: Math.max(0, it.rawArea) }));
+    } else {
+      // Silent region detection across full sensible 1H window
+      const hiW = Math.min(ppmHi(exp), 13.0), loW = Math.max(ppmLo(exp), -0.5);
+      const iA = Math.min(ppmToIndex(exp, hiW), ppmToIndex(exp, loW));
+      const iB = Math.max(ppmToIndex(exp, hiW), ppmToIndex(exp, loW));
+      let nonSolvMax = 0;
+      for (let i = iA; i <= iB; i++) {
+        if (!isExcl(indexToPpm(exp, i)) && exp.real[i] > nonSolvMax) nonSolvMax = exp.real[i];
+      }
+      const seed = Math.max(exp.noiseSigma * 12, nonSolvMax * 0.035);
+      const wing = Math.max(exp.noiseSigma * 4.5, seed * 0.25);
+      const segs = [];
+      let inS = false, s0 = iA;
+      for (let i = iA; i <= iB; i++) {
+        const ok = !isExcl(indexToPpm(exp, i)) && exp.real[i] >= seed;
+        if (ok) { if (!inS) { inS = true; s0 = i; } }
+        else if (inS) { inS = false; segs.push([s0, i - 1]); }
+      }
+      if (inS) segs.push([s0, iB]);
+      const maxWalk = Math.max(4, Math.round((0.10 / exp.swPpm) * (exp.n - 1)));
+      const padPts = Math.max(2, Math.round((0.02 / exp.swPpm) * (exp.n - 1)));
+      const expSegs = segs.map(([a, b]) => {
+        let l = a, r = b, w = 0;
+        while (l > iA && w < maxWalk && !isExcl(indexToPpm(exp, l - 1)) && exp.real[l - 1] > wing) { l--; w++; }
+        w = 0;
+        while (r < iB && w < maxWalk && !isExcl(indexToPpm(exp, r + 1)) && exp.real[r + 1] > wing) { r++; w++; }
+        return [Math.max(iA, l - padPts), Math.min(iB, r + padPts)];
+      });
+      const merged = [];
+      for (const [a, b] of expSegs) {
+        if (!merged.length) { merged.push([a, b]); continue; }
+        const prev = merged[merged.length - 1];
+        const gHi = indexToPpm(exp, prev[1]), gLo = indexToPpm(exp, a);
+        const crosses = exclBands.some(([eh, el]) => el <= gHi && eh >= gLo);
+        if (gHi - gLo <= 0.08 && !crosses) prev[1] = Math.max(prev[1], b);
+        else merged.push([a, b]);
+      }
+      for (const [a, b] of merged) {
+        const hi = indexToPpm(exp, a), lo = indexToPpm(exp, b);
+        const area = computeRawArea(exp, hi, lo);
+        if (area > 0) regions.push({ hi, lo, area });
+      }
+      const mxA = Math.max(1e-12, ...regions.map(r => r.area));
+      regions = regions.filter(r => r.area >= mxA * 0.02);
+    }
+
+    return regions.map((r, idx) => {
+      const i0 = ppmToIndex(exp, r.hi), i1 = ppmToIndex(exp, r.lo);
+      let wSum = 0, pSum = 0, mxV = -Infinity;
+      for (let i = Math.min(i0, i1); i <= Math.max(i0, i1); i++) {
+        const v = Math.max(0, exp.real[i]);
+        wSum += v; pSum += indexToPpm(exp, i) * v;
+        if (exp.real[i] > mxV) mxV = exp.real[i];
+      }
+      const centroid = wSum > 0 ? (pSum / wSum) : 0.5 * (r.hi + r.lo);
+      return { id: `exp_h_${idx}`, ppm: centroid, hi: r.hi, lo: r.lo, area: r.area, intensity: mxV };
+    }).filter(s => !isExcl(s.ppm));
+  }
+
+  // 13C: use existing peaks if present, else auto-detect non-solvent local maxima
+  let peaks = [];
+  if (exp.peaks.length > 0) {
+    peaks = exp.peaks.filter(p => !isExcl(p.ppm)).map((p, idx) => ({
+      id: `exp_c_${idx}`, ppm: p.ppm, hi: p.ppm + 0.1, lo: p.ppm - 0.1, area: p.intensity, intensity: p.intensity
+    }));
+  } else {
+    const hiW = Math.min(ppmHi(exp), 220), loW = Math.max(ppmLo(exp), -5);
+    const iA = Math.max(1, Math.min(ppmToIndex(exp, hiW), ppmToIndex(exp, loW)));
+    const iB = Math.min(exp.n - 2, Math.max(ppmToIndex(exp, hiW), ppmToIndex(exp, loW)));
+    let nonSolvMax = 0;
+    for (let i = iA; i <= iB; i++) {
+      if (!isExcl(indexToPpm(exp, i)) && exp.real[i] > nonSolvMax) nonSolvMax = exp.real[i];
+    }
+    const minH = Math.max(exp.noiseSigma * 6, nonSolvMax * 0.04);
+    const cand = [];
+    for (let i = iA; i <= iB; i++) {
+      const v = exp.real[i];
+      if (v >= minH && v > exp.real[i - 1] && v >= exp.real[i + 1]) {
+        const ppm = indexToPpm(exp, i);
+        if (!isExcl(ppm)) cand.push({ ppm, intensity: v });
+      }
+    }
+    cand.sort((a, b) => b.intensity - a.intensity);
+    const kept = [];
+    for (const c of cand) {
+      if (kept.every(k => Math.abs(k.ppm - c.ppm) >= 0.08)) kept.push(c);
+      if (kept.length >= 120) break;
+    }
+    peaks = kept.sort((a, b) => b.ppm - a.ppm).map((p, idx) => ({
+      id: `exp_c_${idx}`, ppm: p.ppm, hi: p.ppm + 0.1, lo: p.ppm - 0.1, area: p.intensity, intensity: p.intensity
+    }));
+  }
+  return peaks;
+}
+
+// Automated Experimental vs Predicted NMR Verification Analyzer
+function analyzeExperimentalVsPredicted(exp, pred, tolPpm, exclSolvent) {
+  const is13C = exp.nucleus === "13C";
+  const predSigs = is13C ? (pred?.c13Signals || []) : (pred?.h1Signals || []);
+  const expSigs = extractExperimentalSignalsForMatch(exp, exclSolvent);
+
+  // For 1H, scale experimental integral areas to predicted total non-exchangeable protons
+  const predNonExchH = !is13C ? predSigs.filter(s => !s.exchangeable).reduce((a, s) => a + s.integration, 0) : 0;
+  const totalExpArea = expSigs.reduce((a, s) => a + Math.max(0, s.area), 0);
+  const areaToH = (!is13C && totalExpArea > 1e-12 && predNonExchH > 0) ? (predNonExchH / totalExpArea) : 0;
+  expSigs.forEach(s => { s.estH = s.area * areaToH; });
+
+  // Optimal maximum-cardinality minimum-cost 1-to-1 bipartite matching (avoids greedy stealing)
+  const nP = predSigs.length, nE = expSigs.length;
+  const matchedPred = new Map(); // pi -> { ei, delta }
+  const expUsage = new Map();    // ei -> list of pi
+
+  if (nP > 0 && nE > 0) {
+    const SRC = 0, P0 = 1, E0 = 1 + nP, SNK = 1 + nP + nE, N = SNK + 1;
+    const adj = Array.from({ length: N }, () => []);
+    const addEdge = (u, v, cap, cost) => {
+      adj[u].push({ to: v, rev: adj[v].length, cap, cost });
+      adj[v].push({ to: u, rev: adj[u].length - 1, cap: 0, cost: -cost });
+    };
+    for (let pi = 0; pi < nP; pi++) addEdge(SRC, P0 + pi, 1, 0);
+    for (let ei = 0; ei < nE; ei++) addEdge(E0 + ei, SNK, 1, 0);
+
+    const validPair = new Map();
+    for (let pi = 0; pi < nP; pi++) {
+      for (let ei = 0; ei < nE; ei++) {
+        const p = predSigs[pi], e = expSigs[ei];
+        const rawDelta = p.shift - e.ppm;
+        const inBounds = !is13C && p.shift <= e.hi + 0.15 && p.shift >= e.lo - 0.15;
+        if (Math.abs(rawDelta) <= tolPpm || inBounds) {
+          const cost = (!is13C && p.shift <= e.hi && p.shift >= e.lo) ? Math.abs(rawDelta) * 0.5 : Math.abs(rawDelta);
+          addEdge(P0 + pi, E0 + ei, 1, cost);
+          validPair.set(`${pi}:${ei}`, { cost, delta: rawDelta });
+        }
+      }
+    }
+
+    // Successive shortest augmenting path (SPFA)
+    while (true) {
+      const dist = new Float64Array(N).fill(Infinity);
+      const pv = new Int32Array(N).fill(-1);
+      const pe = new Int32Array(N).fill(-1);
+      const inQ = new Uint8Array(N);
+      const q = [SRC];
+      dist[SRC] = 0; inQ[SRC] = 1;
+      for (let qi = 0; qi < q.length; qi++) {
+        const u = q[qi];
+        inQ[u] = 0;
+        for (let k = 0; k < adj[u].length; k++) {
+          const ed = adj[u][k];
+          if (ed.cap > 0 && dist[u] + ed.cost < dist[ed.to] - 1e-9) {
+            dist[ed.to] = dist[u] + ed.cost;
+            pv[ed.to] = u;
+            pe[ed.to] = k;
+            if (!inQ[ed.to]) { inQ[ed.to] = 1; q.push(ed.to); }
+          }
+        }
+      }
+      if (!Number.isFinite(dist[SNK])) break;
+      for (let v = SNK; v !== SRC; v = pv[v]) {
+        const u = pv[v], ed = adj[u][pe[v]];
+        ed.cap -= 1;
+        adj[v][ed.rev].cap += 1;
+      }
+    }
+
+    for (let pi = 0; pi < nP; pi++) {
+      for (const ed of adj[P0 + pi]) {
+        if (ed.to >= E0 && ed.to < SNK && ed.cap === 0) {
+          const ei = ed.to - E0;
+          const info = validPair.get(`${pi}:${ei}`);
+          if (info) {
+            matchedPred.set(pi, { ei, delta: info.delta });
+            const used = expUsage.get(ei) || [];
+            used.push(pi);
+            expUsage.set(ei, used);
+          }
+        }
+      }
+    }
+
+    // Second pass (1H only): allow still-unmatched predicted signals to share broad experimental multiplets (>= 0.25 ppm wide)
+    if (!is13C) {
+      for (let pi = 0; pi < nP; pi++) {
+        if (matchedPred.has(pi)) continue;
+        let bestEi = -1, bestCost = Infinity, bestDelta = 0;
+        for (let ei = 0; ei < nE; ei++) {
+          const e = expSigs[ei];
+          if (e.hi - e.lo < 0.25) continue;
+          const info = validPair.get(`${pi}:${ei}`);
+          if (info && info.cost < bestCost) {
+            bestCost = info.cost; bestEi = ei; bestDelta = info.delta;
+          }
+        }
+        if (bestEi >= 0) {
+          matchedPred.set(pi, { ei: bestEi, delta: bestDelta });
+          const used = expUsage.get(bestEi) || [];
+          used.push(pi);
+          expUsage.set(bestEi, used);
+        }
+      }
+    }
+  }
+
+  // Build row assignments
+  const rows = predSigs.map((p, pi) => {
+    const m = matchedPred.get(pi);
+    const e = m ? expSigs[m.ei] : null;
+    const absD = m ? Math.abs(m.delta) : null;
+    let status = "missing";
+    if (m) {
+      status = absD <= tolPpm * 0.5 ? "good" : "warn";
+    } else if (!is13C && p.exchangeable) {
+      status = "exch"; // Exchangeable OH/NH often broad/invisible in aprotic or D2O solvents
+    }
+    return {
+      pred: p,
+      exp: e,
+      delta: m ? m.delta : null,
+      absDelta: absD,
+      status
+    };
+  });
+
+  // Compute quantitative scores (exclude exchangeable signals from missing penalty if not observed)
+  const coreRows = rows.filter(r => !(!is13C && r.pred.exchangeable && !r.exp));
+  const matchedCore = coreRows.filter(r => r.exp !== null);
+  const coverage = coreRows.length > 0 ? (matchedCore.length / coreRows.length) : 0;
+
+  const deltas = matchedCore.map(r => r.absDelta);
+  const mae = deltas.length > 0 ? (deltas.reduce((a, b) => a + b, 0) / deltas.length) : null;
+  const maxDelta = deltas.length > 0 ? Math.max(...deltas) : null;
+
+  // Unexplained strong experimental signals
+  const unexplained = expSigs.filter((_, ei) => !expUsage.has(ei));
+
+  // Integral consistency (1H only)
+  let intScore = 1.0;
+  if (!is13C && matchedCore.length > 0) {
+    let errSum = 0, cnt = 0;
+    for (const [ei, pIndices] of expUsage.entries()) {
+      const predH = pIndices.reduce((s, pi) => s + predSigs[pi].integration, 0);
+      const obsH = expSigs[ei].estH;
+      if (predH > 0) {
+        errSum += Math.min(1, Math.abs(obsH - predH) / Math.max(1, predH));
+        cnt++;
+      }
+    }
+    if (cnt > 0) intScore = Math.max(0, 1 - errSum / cnt);
+  }
+
+  // Overall composite match score (0-100%)
+  const shiftScore = mae !== null ? Math.max(0, 1 - mae / (tolPpm * 1.15)) : 0;
+  const extraPenalty = expSigs.length > 0 ? Math.min(0.28, (unexplained.length / Math.max(2, coreRows.length)) * 0.22) : 0;
+  const rawScore = (coverage * 0.52 + shiftScore * 0.33 + intScore * 0.15 - extraPenalty);
+  const overallPct = Math.round(Math.max(0, Math.min(1, rawScore)) * 100);
+
+  let verdict = "bad";
+  if (overallPct >= 78 && coverage >= 0.75) verdict = "good";
+  else if (overallPct >= 50) verdict = "warn";
+
+  return {
+    nucleus: exp.nucleus,
+    rows,
+    expSigs,
+    unexplained,
+    coverage,
+    matchedCount: matchedCore.length,
+    totalCoreCount: coreRows.length,
+    exchUnmatchedCount: rows.filter(r => r.status === "exch").length,
+    mae,
+    maxDelta,
+    intScore,
+    overallPct,
+    verdict
+  };
+}
+
+function predictFromPayload(payload, showFeedback = false) {
+  if (!payload) return;
+  molplyState.currentPayload = payload;
+  if (payload.smiles) {
+    document.getElementById("molplySmilesInput").value = payload.smiles;
+  }
+
+  let parsed = null;
+  if (payload.molfile) parsed = parseMolfileV2000(payload.molfile);
+  if (!parsed && payload.smiles) parsed = parseSmilesSimple(payload.smiles);
+  if (!parsed || parsed.atoms.length === 0) {
+    molplyState.prediction = null;
+    refreshStructureMatch(true);
+    return;
+  }
+
+  const graph = buildMolGraph(parsed.atoms, parsed.bonds);
+  const pred = predictNmrFromGraph(graph);
+  if (payload.formula) pred.formula = payload.formula;
+  if (payload.molecularWeight) pred.mw = Number(payload.molecularWeight);
+  molplyState.prediction = pred;
+
+  const fBadge = document.getElementById("molplyFormulaBadge");
+  const cBadge = document.getElementById("molplyPredCountBadge");
+  fBadge.textContent = `${pred.formula} · MW ${pred.mw.toFixed(2)}`;
+  fBadge.classList.remove("hidden");
+  cBadge.textContent = `¹H: ${pred.h1Signals.length} (${pred.totalProtons}H) · ¹³C: ${pred.c13Signals.length} (${pred.totalCarbons}C)`;
+  cBadge.classList.remove("hidden");
+
+  refreshStructureMatch(false);
+  if (showFeedback) {
+    showToast(`${pred.formula} — ¹H ${pred.h1Signals.length} / ¹³C ${pred.c13Signals.length} signals predicted`);
+  }
+}
+
+function refreshStructureMatch(resetBounds = false) {
+  const exp = getActiveExp();
+  const pred = molplyState.prediction;
+  if (!exp) {
+    molplyState.matchResult = null;
+    renderMatchTableAndKpis();
+    renderMatchCanvas();
+    return;
+  }
+
+  // Auto-switch default tolerance when switching between 1H and 13C experiments
+  if (molplyState.lastExpId !== exp.id) {
+    molplyState.lastExpId = exp.id;
+    resetBounds = true;
+    const tol = exp.nucleus === "13C" ? molplyState.tolC13 : molplyState.tolH1;
+    document.getElementById("matchTolInput").value = tol;
+    document.getElementById("matchTolInput").step = exp.nucleus === "13C" ? "0.5" : "0.05";
+  }
+
+  if (resetBounds || molplyState.viewHi === null || molplyState.viewLo === null) {
+    molplyState.viewHi = exp.nucleus === "13C" ? Math.min(ppmHi(exp), 215) : Math.min(ppmHi(exp), 12.0);
+    molplyState.viewLo = exp.nucleus === "13C" ? Math.max(ppmLo(exp), -5) : Math.max(ppmLo(exp), -0.5);
+    molplyState.yGain = exp.yGain || 1.0;
+  }
+
+  const tol = parseFloat(document.getElementById("matchTolInput").value) || (exp.nucleus === "13C" ? 4.5 : 0.45);
+  if (exp.nucleus === "13C") molplyState.tolC13 = tol; else molplyState.tolH1 = tol;
+
+  molplyState.matchResult = pred ? analyzeExperimentalVsPredicted(exp, pred, tol, molplyState.exclSolvent) : null;
+  renderMatchTableAndKpis();
+  renderMatchCanvas();
+}
+
+function renderMatchTableAndKpis() {
+  const exp = getActiveExp();
+  const pred = molplyState.prediction;
+  const res = molplyState.matchResult;
+
+  document.getElementById("matchExpBadge").textContent = exp ? `${exp.title} (${exp.nucleus})` : "-";
+  document.getElementById("matchPredBadge").textContent = pred ? `${pred.formula} (${exp?.nucleus || "1H"})` : "No Structure";
+
+  const scoreCard = document.getElementById("kpiScoreCard");
+  const covCard = document.getElementById("kpiCovCard");
+  const maeCard = document.getElementById("kpiMaeCard");
+  const extraCard = document.getElementById("kpiExtraCard");
+  const tbody = document.getElementById("matchTbody");
+  const unexBar = document.getElementById("unexplainedBar");
+
+  [scoreCard, covCard, maeCard, extraCard].forEach(c => c.classList.remove("good", "warn", "bad"));
+
+  if (!exp || !pred || !res) {
+    document.getElementById("kpiScoreVal").textContent = "—";
+    document.getElementById("kpiScoreSub").textContent = state.lang === "ko" ? "MolPly에서 분자 구조를 그리거나 불러오세요" : "Draw or load a molecule in MolPly above";
+    document.getElementById("kpiCovVal").textContent = "—";
+    document.getElementById("kpiCovSub").textContent = "-";
+    document.getElementById("kpiMaeVal").textContent = "—";
+    document.getElementById("kpiMaeSub").textContent = "-";
+    document.getElementById("kpiExtraVal").textContent = "—";
+    document.getElementById("kpiExtraSub").textContent = "-";
+    document.getElementById("matchRowCountBadge").textContent = "0";
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-state">${state.lang === "ko" ? "분자 구조를 입력하면 자동 비교 분석 결과가 표시됩니다." : "Draw or load a structure to run automated NMR matching."}</td></tr>`;
+    unexBar.className = "unexplained-bar clean";
+    unexBar.textContent = "-";
+    return;
+  }
+
+  const isKo = state.lang === "ko";
+  const is13C = res.nucleus === "13C";
+  const dec = is13C ? 1 : 2;
+
+  // 1. Score KPI
+  scoreCard.classList.add(res.verdict);
+  document.getElementById("kpiScoreVal").textContent = `${res.overallPct}%`;
+  const verdictText = res.verdict === "good"
+    ? (isKo ? "✅ 구조 일치 높음 (Strong Match)" : "✅ Strong Structure Match")
+    : res.verdict === "warn"
+      ? (isKo ? "⚠️ 부분 일치 (추가 확인 필요)" : "⚠️ Partial Match (Review Deviations)")
+      : (isKo ? "❌ 불일치 가능성 높음 (Mismatch)" : "❌ Likely Mismatch");
+  document.getElementById("kpiScoreSub").textContent = verdictText;
+
+  // 2. Coverage KPI
+  covCard.classList.add(res.coverage >= 0.8 ? "good" : (res.coverage >= 0.5 ? "warn" : "bad"));
+  document.getElementById("kpiCovVal").textContent = `${res.matchedCount} / ${res.totalCoreCount} (${Math.round(res.coverage * 100)}%)`;
+  document.getElementById("kpiCovSub").textContent = res.exchUnmatchedCount > 0
+    ? (isKo ? `교환성(OH/NH) ${res.exchUnmatchedCount}개 별도` : `+${res.exchUnmatchedCount} exchangeable OH/NH`)
+    : (isKo ? "예측된 핵심 신호 기준" : "Non-exchangeable predicted signals");
+
+  // 3. MAE KPI
+  const tol = is13C ? molplyState.tolC13 : molplyState.tolH1;
+  if (res.mae !== null) {
+    maeCard.classList.add(res.mae <= tol * 0.45 ? "good" : "warn");
+    document.getElementById("kpiMaeVal").textContent = `${res.mae.toFixed(dec)} ppm`;
+    document.getElementById("kpiMaeSub").textContent = `Max |Δδ|: ${res.maxDelta.toFixed(dec)} ppm` + (!is13C ? ` · Int ${Math.round(res.intScore * 100)}%` : "");
+  } else {
+    maeCard.classList.add("bad");
+    document.getElementById("kpiMaeVal").textContent = "—";
+    document.getElementById("kpiMaeSub").textContent = isKo ? "매칭된 피크 없음" : "No matched peaks";
+  }
+
+  // 4. Unexplained Peaks KPI
+  extraCard.classList.add(res.unexplained.length === 0 ? "good" : (res.unexplained.length <= 2 ? "warn" : "bad"));
+  document.getElementById("kpiExtraVal").textContent = isKo ? `${res.unexplained.length}개` : `${res.unexplained.length}`;
+  document.getElementById("kpiExtraSub").textContent = res.unexplained.length === 0
+    ? (isKo ? "비-용매 미설명 피크 없음" : "No unexplained non-solvent peaks")
+    : (isKo ? "불순물/부산물/이성질체 가능" : "Possible impurity / byproduct");
+
+  // Assignment Table
+  document.getElementById("matchRowCountBadge").textContent = String(res.rows.length);
+  tbody.innerHTML = res.rows.map(r => {
+    const p = r.pred;
+    const multStr = is13C
+      ? `${p.hCount === 0 ? "C (quat)" : p.hCount === 1 ? "CH" : p.hCount === 2 ? "CH₂" : "CH₃"}`
+      : `${p.multiplicity}${p.couplings?.length ? ` (${p.couplings.map(c => c.jHz.toFixed(1)).join(", ")} Hz)` : ""}`;
+    const expPpmTxt = r.exp ? r.exp.ppm.toFixed(dec) : "—";
+    const deltaTxt = r.delta !== null ? `${r.delta >= 0 ? "+" : ""}${r.delta.toFixed(dec)}` : "—";
+    const intTxt = is13C
+      ? `${p.count}C`
+      : `${p.integration}H / ${r.exp ? r.exp.estH.toFixed(1) + "H" : "—"}`;
+    const statusBadge = r.status === "good"
+      ? `<span class="badge badge-emerald">${isKo ? "✅ 일치" : "✅ Match"}</span>`
+      : r.status === "warn"
+        ? `<span class="badge badge-amber">${isKo ? "⚠️ 이동" : "⚠️ Shifted"}</span>`
+        : r.status === "exch"
+          ? `<span class="badge badge-slate">${isKo ? "🟡 교환성" : "🟡 Exch."}</span>`
+          : `<span class="badge badge-rose">${isKo ? "❌ 미검출" : "❌ Missing"}</span>`;
+    const hl = molplyState.highlightedSignalId === p.id ? "selected" : "";
+    return `
+      <tr class="${hl}" data-match-sig="${p.id}" style="cursor:pointer;">
+        <td class="mono" style="font-weight:700;color:#be123c;">${escapeHtml(p.label)}</td>
+        <td>${escapeHtml(p.environment)}</td>
+        <td class="td-num" style="font-weight:700;">${p.shift.toFixed(dec)}</td>
+        <td class="mono">${escapeHtml(multStr)}</td>
+        <td class="td-num" style="font-weight:700;color:#1d4ed8;">${expPpmTxt}</td>
+        <td class="td-num">${deltaTxt}</td>
+        <td class="td-num">${intTxt}</td>
+        <td>${statusBadge}</td>
+      </tr>`;
+  }).join("");
+
+  tbody.querySelectorAll("[data-match-sig]").forEach(tr => {
+    tr.addEventListener("click", () => {
+      const id = tr.getAttribute("data-match-sig");
+      molplyState.highlightedSignalId = id;
+      const row = res.rows.find(r => r.pred.id === id);
+      if (row) {
+        const center = row.exp ? 0.5 * (row.pred.shift + row.exp.ppm) : row.pred.shift;
+        const half = is13C ? 12.0 : 0.85;
+        molplyState.viewHi = Math.min(ppmHi(exp), center + half);
+        molplyState.viewLo = Math.max(ppmLo(exp), center - half);
+      }
+      renderMatchTableAndKpis();
+      renderMatchCanvas();
+    });
+  });
+
+  // Unexplained experimental peaks bar
+  if (res.unexplained.length === 0) {
+    unexBar.className = "unexplained-bar clean";
+    unexBar.innerHTML = isKo
+      ? `✅ <strong>미설명 실측 피크 없음</strong> — 용매 제외 주요 실측 신호가 모두 그린 분자 구조로 설명됩니다.`
+      : `✅ <strong>No unexplained experimental peaks</strong> — all major non-solvent signals are accounted for.`;
+  } else {
+    unexBar.className = "unexplained-bar";
+    const listStr = res.unexplained.slice(0, 12).map(s => `<span class="badge badge-amber mono">${s.ppm.toFixed(dec)} ppm${!is13C && s.estH ? ` (~${s.estH.toFixed(1)}H)` : ""}</span>`).join(" ");
+    unexBar.innerHTML = isKo
+      ? `⚠️ <strong>미설명 실측 피크 (${res.unexplained.length}개 — 출발물질/부산물/불순물 확인):</strong> ${listStr}`
+      : `⚠️ <strong>Unexplained experimental peaks (${res.unexplained.length} — check SM/byproduct/impurity):</strong> ${listStr}`;
+  }
+}
+
+function renderMatchCanvas() {
+  const canvas = document.getElementById("matchCanvas");
+  if (!canvas) return;
+  const { ctx, w, h } = setupHiDpiCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+
+  const exp = getActiveExp();
+  if (!exp) {
+    ctx.fillStyle = "#64748b";
+    ctx.font = "13px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(t("noExp"), w / 2, h / 2);
+    return;
+  }
+
+  const viewHi = molplyState.viewHi ?? exp.viewHi;
+  const viewLo = molplyState.viewLo ?? exp.viewLo;
+  const spanPpm = viewHi - viewLo;
+  if (spanPpm <= 0) return;
+
+  const padL = 54, padR = 18, padT = 26, padB = 40;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+  const ppmToX = (p) => padL + ((viewHi - p) / spanPpm) * plotW;
+
+  // Grid
+  const ticks = niceTicks(viewLo, viewHi, Math.max(6, Math.floor(plotW / 85)));
+  ctx.strokeStyle = "#f1f5f9";
+  ctx.lineWidth = 1;
+  for (const tk of ticks) {
+    const x = ppmToX(tk);
+    if (x < padL || x > padL + plotW) continue;
+    ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + plotH); ctx.stroke();
+  }
+
+  const isMirror = molplyState.layout === "mirror";
+  const expBaseY = isMirror ? (padT + plotH * 0.50) : (padT + plotH * 0.88);
+  const expUsableH = isMirror ? (plotH * 0.44) : (plotH * 0.80);
+  const predBaseY = isMirror ? (padT + plotH * 0.52) : (padT + plotH * 0.88);
+  const predUsableH = isMirror ? (plotH * 0.42) : (plotH * 0.72);
+
+  // Baseline(s)
+  ctx.strokeStyle = "#cbd5e1";
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(padL, expBaseY); ctx.lineTo(padL + plotW, expBaseY); ctx.stroke();
+  if (isMirror) {
+    ctx.beginPath(); ctx.moveTo(padL, predBaseY); ctx.lineTo(padL + plotW, predBaseY); ctx.stroke();
+  }
+
+  // Solvent guides
+  const markers = getSolventMarkersForExp(exp).filter(m => m.ppm <= viewHi && m.ppm >= viewLo);
+  for (const m of markers) {
+    const x = ppmToX(m.ppm);
+    ctx.strokeStyle = "rgba(13, 148, 136, 0.35)";
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + plotH); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Draw matched signal connectors & labels
+  const res = molplyState.matchResult;
+  if (res) {
+    for (const r of res.rows) {
+      const pPpm = r.pred.shift;
+      const isHl = molplyState.highlightedSignalId === r.pred.id;
+      if (pPpm <= viewHi && pPpm >= viewLo) {
+        const px = ppmToX(pPpm);
+        if (r.exp && r.exp.ppm <= viewHi && r.exp.ppm >= viewLo) {
+          const ex = ppmToX(r.exp.ppm);
+          ctx.strokeStyle = isHl ? "#059669" : "rgba(5, 150, 105, 0.45)";
+          ctx.lineWidth = isHl ? 2.0 : 1.0;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(ex, padT + 14);
+          ctx.lineTo(ex, expBaseY);
+          ctx.lineTo(px, predBaseY);
+          ctx.lineTo(px, isMirror ? (padT + plotH - 8) : (padT + 14));
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.fillStyle = isHl ? "#0f172a" : (r.status === "missing" ? "#e11d48" : "#047857");
+        ctx.font = isHl ? "700 11px ui-monospace, monospace" : "600 9.5px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(r.pred.label, px, isMirror ? (padT + plotH - 3) : (padT + 11));
+      }
+    }
+  }
+
+  // Draw Experimental spectrum (top / upward)
+  const visMax = getVisibleMaxY(exp, viewHi, viewLo);
+  const yTop = Math.max(1e-12, visMax / molplyState.yGain);
+  const mapExpY = (v) => Math.max(padT, Math.min(expBaseY + 12, expBaseY - (v / yTop) * expUsableH));
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(padL, padT, plotW, plotH);
+  ctx.clip();
+  drawMinMaxTrace(ctx, exp, viewHi, viewLo, padL, plotW, mapExpY, "#1e3a8a", 1.2);
+
+  // Draw Predicted Lorentzian spectrum (downward in mirror, upward in overlay)
+  if (molplyState.prediction) {
+    const nPred = 3072;
+    const predArr = synthesizePredictedSpectrum(molplyState.prediction, exp.nucleus, exp.sf, viewHi, viewLo, nPred);
+    let pMax = 0;
+    for (let i = 0; i < nPred; i++) if (predArr[i] > pMax) pMax = predArr[i];
+    if (pMax > 0) {
+      ctx.strokeStyle = isMirror ? "#e11d48" : "rgba(225, 29, 72, 0.78)";
+      ctx.fillStyle = "rgba(225, 29, 72, 0.11)";
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(padL, predBaseY);
+      for (let i = 0; i < nPred; i++) {
+        const x = padL + (i / (nPred - 1)) * plotW;
+        const hPx = (predArr[i] / pMax) * predUsableH;
+        const y = isMirror ? (predBaseY + hPx) : (predBaseY - hPx);
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(padL + plotW, predBaseY);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  // Drag box & hover crosshair
+  if (molplyState.drag) {
+    const xA = Math.max(padL, Math.min(padL + plotW, molplyState.drag.x0));
+    const xB = Math.max(padL, Math.min(padL + plotW, molplyState.drag.x1));
+    ctx.fillStyle = "rgba(37, 99, 235, 0.14)";
+    ctx.strokeStyle = "#2563eb";
+    ctx.fillRect(Math.min(xA, xB), padT, Math.abs(xB - xA), plotH);
+    ctx.strokeRect(Math.min(xA, xB), padT, Math.abs(xB - xA), plotH);
+  }
+  if (molplyState.hoverPpm !== null && molplyState.hoverPpm <= viewHi && molplyState.hoverPpm >= viewLo) {
+    const hx = ppmToX(molplyState.hoverPpm);
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.28)";
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(hx, padT); ctx.lineTo(hx, padT + plotH); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Labels & Frame
+  ctx.strokeStyle = "#cbd5e1";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(padL, padT, plotW, plotH);
+
+  ctx.fillStyle = "#1e3a8a";
+  ctx.font = "700 10px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("EXP", padL + 6, padT + 12);
+  if (isMirror) {
+    ctx.fillStyle = "#e11d48";
+    ctx.fillText("PRED (MolPly)", padL + 6, predBaseY + 14);
+  }
+
+  const tickDec = spanPpm < 0.5 ? 3 : (spanPpm < 4 ? 2 : (spanPpm < 25 ? 1 : 0));
+  ctx.fillStyle = "#334155";
+  ctx.font = "11px ui-monospace, monospace";
+  ctx.textAlign = "center";
+  for (const tk of ticks) {
+    const x = ppmToX(tk);
+    if (x < padL + 2 || x > padL + plotW - 2) continue;
+    ctx.beginPath(); ctx.moveTo(x, padT + plotH); ctx.lineTo(x, padT + plotH + 5); ctx.stroke();
+    ctx.fillText(tk.toFixed(tickDec), x, padT + plotH + 17);
+  }
+  ctx.fillStyle = "#475569";
+  ctx.font = "700 11px sans-serif";
+  ctx.fillText("Chemical Shift δ (ppm)", padL + plotW / 2, h - 7);
+}
+
+// MolPly Live iframe Bridge (same postMessage protocol as MolPly / MolPly-ADME)
+function buildMolPlyIframeSrc(smiles, name) {
+  const clean = (molplyState.baseUrl || DEFAULT_MOLPLY_URL).trim().replace(/\/?$/, "/");
+  const u = new URL(clean);
+  u.searchParams.set("embed", "1");
+  if (smiles) u.searchParams.set("smiles", smiles);
+  if (name) u.searchParams.set("name", name);
+  return u.toString();
+}
+
+function ensureMolPlyIframeLoaded(forceReload = false) {
+  const iframe = document.getElementById("molplyIframe");
+  if (!iframe) return;
+  if (molplyState.iframeLoaded && !forceReload) return;
+  molplyState.iframeLoaded = true;
+  molplyState.connected = false;
+  updateMolPlyConnBadge();
+  const smi = document.getElementById("molplySmilesInput").value.trim() || "CCOC(=O)c1ccc(OC)cc1";
+  iframe.src = buildMolPlyIframeSrc(smi, "MolPly-NMR");
+}
+
+function sendMoleculeToMolPly(smiles, name) {
+  const iframe = document.getElementById("molplyIframe");
+  if (!iframe) return;
+  if (!molplyState.iframeLoaded) {
+    document.getElementById("molplySmilesInput").value = smiles;
+    ensureMolPlyIframeLoaded(true);
+    return;
+  }
+  if (!molplyState.connected || !iframe.contentWindow) {
+    molplyState.pendingLoad = { smiles, name };
+    return;
+  }
+  try {
+    iframe.contentWindow.postMessage({ type: "molply:load", smiles, name }, "*");
+  } catch {}
+}
+
+function updateMolPlyConnBadge() {
+  const badge = document.getElementById("molplyConnBadge");
+  if (!badge) return;
+  if (molplyState.connected) {
+    badge.textContent = t("molplyConnected");
+    badge.className = "badge badge-emerald";
+  } else {
+    badge.textContent = t("molplyConnecting");
+    badge.className = "badge badge-amber";
+  }
+}
+
+function initMolPlyModule() {
+  document.getElementById("molplyUrlInput").value = molplyState.baseUrl;
+
+  // Listen to live MolPly iframe postMessage events
+  window.addEventListener("message", (event) => {
+    const iframe = document.getElementById("molplyIframe");
+    if (!iframe || event.source !== iframe.contentWindow) return;
+    const data = event.data;
+    if (!data || typeof data !== "object") return;
+
+    if (data.type === "molply:ready" || data.type === "streamlit:componentReady") {
+      molplyState.connected = true;
+      updateMolPlyConnBadge();
+      if (molplyState.pendingLoad) {
+        const p = molplyState.pendingLoad;
+        molplyState.pendingLoad = null;
+        sendMoleculeToMolPly(p.smiles, p.name);
+      }
+      return;
+    }
+
+    if ((data.type === "molply:change" || data.type === "molply:export") && data.payload && typeof data.payload === "object") {
+      const payload = data.payload;
+      if ((typeof payload.smiles === "string" && payload.smiles.trim()) || payload.molfile) {
+        predictFromPayload(payload, data.type === "molply:export");
+      }
+    }
+  });
+
+  // Editor controls
+  document.getElementById("btnMolplyCollapse").onclick = () => {
+    molplyState.collapsed = !molplyState.collapsed;
+    document.getElementById("molplyIframeWrap").classList.toggle("collapsed", molplyState.collapsed);
+    document.getElementById("btnMolplyCollapse").textContent = molplyState.collapsed ? t("expandEditor") : t("collapseEditor");
+  };
+  document.getElementById("btnMolplyReload").onclick = () => ensureMolPlyIframeLoaded(true);
+  document.getElementById("btnMolplyUrlCfg").onclick = () => document.getElementById("molplyUrlBar").classList.toggle("open");
+  document.getElementById("btnMolplyUrlApply").onclick = () => {
+    const raw = document.getElementById("molplyUrlInput").value.trim() || DEFAULT_MOLPLY_URL;
+    molplyState.baseUrl = raw.endsWith("/") ? raw : `${raw}/`;
+    try { localStorage.setItem("molply_nmr_embed_url", molplyState.baseUrl); } catch {}
+    document.getElementById("molplyUrlBar").classList.remove("open");
+    ensureMolPlyIframeLoaded(true);
+  };
+  document.getElementById("btnMolplyUrlReset").onclick = () => {
+    molplyState.baseUrl = DEFAULT_MOLPLY_URL;
+    document.getElementById("molplyUrlInput").value = DEFAULT_MOLPLY_URL;
+    try { localStorage.removeItem("molply_nmr_embed_url"); } catch {}
+    ensureMolPlyIframeLoaded(true);
+  };
+
+  // SMILES direct load + quick presets
+  const loadSmilesAction = (smi, name) => {
+    const clean = (smi || "").trim();
+    if (!clean) return;
+    document.getElementById("molplySmilesInput").value = clean;
+    predictFromPayload({ smiles: clean, name }, true);
+    sendMoleculeToMolPly(clean, name);
+  };
+  document.getElementById("btnLoadSmiles").onclick = () => loadSmilesAction(document.getElementById("molplySmilesInput").value, "");
+  document.getElementById("molplySmilesInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") loadSmilesAction(e.target.value, "");
+  });
+  document.querySelectorAll("[data-smiles-preset]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      loadSmilesAction(btn.getAttribute("data-smiles-preset"), btn.getAttribute("data-preset-name") || "");
+    });
+  });
+
+  // Match chart controls
+  document.querySelectorAll("[data-match-layout]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      molplyState.layout = btn.getAttribute("data-match-layout");
+      document.querySelectorAll("[data-match-layout]").forEach(b => b.classList.toggle("active", b === btn));
+      renderMatchCanvas();
+    });
+  });
+  document.getElementById("matchTolInput").onchange = () => refreshStructureMatch(false);
+  document.getElementById("matchExclSolvChk").onchange = (e) => { molplyState.exclSolvent = e.target.checked; refreshStructureMatch(false); };
+  document.getElementById("btnMatchReset").onclick = () => { molplyState.highlightedSignalId = null; refreshStructureMatch(true); };
+  document.getElementById("btnMatchYUp").onclick = () => { molplyState.yGain = Math.min(5000, molplyState.yGain * 2); renderMatchCanvas(); };
+  document.getElementById("btnMatchYDown").onclick = () => { molplyState.yGain = Math.max(0.05, molplyState.yGain / 2); renderMatchCanvas(); };
+  document.getElementById("btnMatchPng").onclick = () => exportCanvasPng("matchCanvas", `MolPly_NMR_match_${getActiveExp()?.nucleus || "1H"}.png`);
+
+  // Export match summary & CSV
+  document.getElementById("btnCopyMatchSummary").onclick = () => {
+    const res = molplyState.matchResult, pred = molplyState.prediction, exp = getActiveExp();
+    if (!res || !pred || !exp) return;
+    const dec = res.nucleus === "13C" ? 1 : 2;
+    const lines = [
+      `MolPly-NMR Structure Match Report`,
+      `Structure: ${pred.formula} (MW ${pred.mw.toFixed(2)}) | SMILES: ${molplyState.currentPayload?.smiles || "-"}`,
+      `Experiment: ${exp.title} (${exp.nucleus}, ${Math.round(exp.sf)} MHz, ${exp.solvent})`,
+      `Overall Match Score: ${res.overallPct}% | Coverage: ${res.matchedCount}/${res.totalCoreCount} | Shift MAE: ${res.mae !== null ? res.mae.toFixed(dec) + " ppm" : "N/A"} | Unexplained Peaks: ${res.unexplained.length}`,
+      "",
+      ...res.rows.map(r => `${r.pred.label}\t${r.pred.environment}\tPred:${r.pred.shift.toFixed(dec)}\tExp:${r.exp ? r.exp.ppm.toFixed(dec) : "N/A"}\tDelta:${r.delta !== null ? r.delta.toFixed(dec) : "N/A"}\t${r.status}`)
+    ];
+    navigator.clipboard?.writeText(lines.join("\n")).then(() => showToast(t("toastMatchCopied"))).catch(() => prompt("Copy Match Summary:", lines.join("\n")));
+  };
+  document.getElementById("btnExportMatchCsv").onclick = () => {
+    const res = molplyState.matchResult;
+    if (!res) return;
+    const rows = [
+      "ID,Environment,Pred_ppm,Exp_ppm,Delta_ppm,Pred_Int_or_C,Exp_Est_H,Status",
+      ...res.rows.map(r => `${r.pred.label},"${r.pred.environment}",${r.pred.shift},${r.exp ? r.exp.ppm.toFixed(3) : ""},${r.delta !== null ? r.delta.toFixed(3) : ""},${res.nucleus === "13C" ? r.pred.count : r.pred.integration},${r.exp && res.nucleus !== "13C" ? r.exp.estH.toFixed(2) : ""},${r.status}`)
+    ];
+    downloadBlob(`nmr_structure_match_${res.nucleus}.csv`, rows.join("\n"), "text/csv");
+  };
+
+  // Interactive zoom/wheel on #matchCanvas
+  const canvas = document.getElementById("matchCanvas");
+  const getCoords = (ev) => {
+    const r = canvas.getBoundingClientRect();
+    const x = ev.clientX - r.left;
+    const padL = 54, padR = 18;
+    const plotW = r.width - padL - padR;
+    const hi = molplyState.viewHi ?? 12, lo = molplyState.viewLo ?? 0;
+    const ppm = hi - ((x - padL) / plotW) * (hi - lo);
+    return { x, w: r.width, padL, padR, plotW, ppm };
+  };
+  canvas.addEventListener("mousemove", (ev) => {
+    const c = getCoords(ev);
+    const inPlot = c.x >= c.padL && c.x <= c.w - c.padR;
+    molplyState.hoverPpm = inPlot ? c.ppm : null;
+    if (inPlot) document.getElementById("matchCursorPpm").textContent = `δ ${c.ppm.toFixed(3)} ppm`;
+    if (molplyState.drag) { molplyState.drag.x1 = c.x; molplyState.drag.ppm1 = c.ppm; }
+    renderMatchCanvas();
+  });
+  canvas.addEventListener("mouseleave", () => { molplyState.hoverPpm = null; renderMatchCanvas(); });
+  canvas.addEventListener("mousedown", (ev) => {
+    if (ev.button !== 0) return;
+    const c = getCoords(ev);
+    if (c.x < c.padL || c.x > c.w - c.padR) return;
+    molplyState.drag = { x0: c.x, x1: c.x, ppm0: c.ppm, ppm1: c.ppm };
+  });
+  window.addEventListener("mouseup", () => {
+    if (!molplyState.drag) return;
+    const d = molplyState.drag;
+    molplyState.drag = null;
+    if (Math.abs(d.x1 - d.x0) > 8) {
+      const hi = Math.max(d.ppm0, d.ppm1), lo = Math.min(d.ppm0, d.ppm1);
+      if (hi - lo > 0.01) { molplyState.viewHi = hi; molplyState.viewLo = lo; }
+    }
+    renderMatchCanvas();
+  });
+  canvas.addEventListener("wheel", (ev) => {
+    ev.preventDefault();
+    const factor = ev.deltaY < 0 ? 1.25 : 0.8;
+    molplyState.yGain = Math.max(0.05, Math.min(5000, molplyState.yGain * factor));
+    renderMatchCanvas();
+  }, { passive: false });
+  canvas.addEventListener("dblclick", () => { molplyState.highlightedSignalId = null; refreshStructureMatch(true); });
 }
 
 init();
