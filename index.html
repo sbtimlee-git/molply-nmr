@@ -400,7 +400,7 @@
 
   <div class="tabs" role="tablist">
     <button class="tab-btn active" data-tab="single" data-i18n="tabSingle">스펙트럼 분석</button>
-    <button class="tab-btn" data-tab="structure" data-i18n="tabStructure">구조 예측 &amp; 비교 (MolPly)</button>
+    <button class="tab-btn" data-tab="structure" data-i18n="tabStructure">구조 예측 &amp; 비교</button>
     <button class="tab-btn" data-tab="compare" data-i18n="tabCompare">다중 비교 (Overlay/Stack)</button>
     <button class="tab-btn" data-tab="info" data-i18n="tabInfo">파라미터 &amp; 이력</button>
   </div>
@@ -1148,7 +1148,7 @@ const I18N = {
     autoIntShort: "⚡ 자동 적분",
     toastAutoInt: (n, excl) => `자동 적분 완료: ${n}개 영역 검출` + (excl ? " (용매/H₂O 제외)" : ""),
     toastAutoIntNone: "현재 표시 구간에서 적분할 신호를 찾지 못했습니다. 감도(%)를 낮춰보세요.",
-    tabStructure: "구조 예측 & 비교 (MolPly)",
+    tabStructure: "구조 예측 & 비교",
     molplyTitle: "MolPly 2D 분자 구조 에디터 (실시간 연동)",
     molplyConnecting: "○ MolPly 불러오는 중...",
     molplyConnected: "● MolPly 실시간 연결됨",
@@ -1300,7 +1300,7 @@ const I18N = {
     autoIntShort: "⚡ Auto Integrate",
     toastAutoInt: (n, excl) => `Auto-integrated ${n} regions` + (excl ? " (solvent/H₂O excluded)" : ""),
     toastAutoIntNone: "No signal regions detected in view. Try lowering sensitivity (%).",
-    tabStructure: "Structure & NMR Match (MolPly)",
+    tabStructure: "Structure & NMR Match",
     molplyTitle: "MolPly 2D Chemical Structure Editor (Live Bridge)",
     molplyConnecting: "○ Loading MolPly...",
     molplyConnected: "● MolPly Live Connected",
@@ -5764,18 +5764,17 @@ function synthesizePredictedSpectrum(pred, nucleus, sf, hi, lo, nPts = 4096) {
   return arr;
 }
 
-// Build solvent exclusion bands for experimental feature extraction
-function getSolventExclusionBands(exp, exclSolvent) {
-  if (!exclSolvent) return [];
+// Build solvent/H2O/TMS bands (always computed so peaks can be tagged as solvent-overlapped rather than blindly deleted)
+function getSolventExclusionBands(exp) {
   const is13C = exp.nucleus === "13C";
   const solvKey = state.solventOverride === "AUTO" ? exp.solventKey : state.solventOverride;
   const entry = SOLVENT_DB[solvKey];
   const targets = [];
   if (entry) {
     const list = is13C ? entry.c13 : entry.h1;
-    for (const m of list) targets.push({ ppm: m.ppm, isTms: false });
+    for (const m of list) targets.push({ ppm: m.ppm, label: m.name || m.label || solvKey, isTms: false });
   }
-  targets.push({ ppm: 0.0, isTms: true });
+  targets.push({ ppm: 0.0, label: "TMS", isTms: true });
 
   const bands = [];
   const searchHalf = is13C ? 1.8 : 0.15;
@@ -5789,38 +5788,47 @@ function getSolventExclusionBands(exp, exclSolvent) {
     }
     const center = bestI >= 0 ? indexToPpm(exp, bestI) : tgt.ppm;
     const halfW = tgt.isTms ? (is13C ? 0.6 : 0.08) : baseExclHalf;
-    bands.push([center + halfW, center - halfW]);
+    bands.push({ hi: center + halfW, lo: center - halfW, center, label: tgt.label, isTms: tgt.isTms, peakIdx: bestI, peakVal: bestI >= 0 ? bestV : 0 });
   }
   return bands;
 }
 
-// Silent experimental signal extractor (uses user's integrals/peaks if present, else auto-detects)
+// Silent experimental signal extractor (preserves solvent-overlapping signals tagged with isSolvent=true so overlapped analyte peaks are NOT falsely marked missing!)
 function extractExperimentalSignalsForMatch(exp, exclSolvent) {
   const is13C = exp.nucleus === "13C";
-  const exclBands = getSolventExclusionBands(exp, exclSolvent);
-  const isExcl = (p) => exclBands.some(([hi, lo]) => p <= hi && p >= lo);
+  const solvBands = getSolventExclusionBands(exp);
+  const findSolventBand = (p, hi = p, lo = p) => {
+    for (const b of solvBands) {
+      if ((p <= b.hi && p >= b.lo) || (b.center <= hi + 0.03 && b.center >= lo - 0.03)) return b;
+    }
+    return null;
+  };
+  const inAnyBand = (p) => solvBands.some(b => p <= b.hi && p >= b.lo);
 
-  // 1H: prefer integral regions (either existing or freshly detected without mutating exp.integrals)
+  // 1H: use existing integral regions if present, else auto-detect across full 1H window (including peaks inside solvent bands)
   if (!is13C) {
     let regions = [];
+    const hiW = Math.min(ppmHi(exp), 13.0), loW = Math.max(ppmLo(exp), -0.5);
+    const iA = Math.min(ppmToIndex(exp, hiW), ppmToIndex(exp, loW));
+    const iB = Math.max(ppmToIndex(exp, hiW), ppmToIndex(exp, loW));
+
     if (exp.integrals.length > 0) {
-      regions = exp.integrals.map(it => ({ hi: it.hi, lo: it.lo, area: Math.max(0, it.rawArea) }));
+      regions = exp.integrals.map(it => ({ hi: it.hi, lo: it.lo, area: Math.max(0, it.rawArea), fromUser: true }));
     } else {
-      // Silent region detection across full sensible 1H window
-      const hiW = Math.min(ppmHi(exp), 13.0), loW = Math.max(ppmLo(exp), -0.5);
-      const iA = Math.min(ppmToIndex(exp, hiW), ppmToIndex(exp, loW));
-      const iB = Math.max(ppmToIndex(exp, hiW), ppmToIndex(exp, loW));
-      let nonSolvMax = 0;
+      // Compute noise-safe threshold from non-solvent peaks first so giant CHCl3/H2O never hides analyte peaks
+      let nonSolvMax = 0, anyMax = 0;
       for (let i = iA; i <= iB; i++) {
-        if (!isExcl(indexToPpm(exp, i)) && exp.real[i] > nonSolvMax) nonSolvMax = exp.real[i];
+        const v = exp.real[i];
+        if (v > anyMax) anyMax = v;
+        if (!inAnyBand(indexToPpm(exp, i)) && v > nonSolvMax) nonSolvMax = v;
       }
-      const seed = Math.max(exp.noiseSigma * 12, nonSolvMax * 0.035);
+      const refMax = nonSolvMax > 0 ? nonSolvMax : anyMax;
+      const seed = Math.max(exp.noiseSigma * 12, refMax * 0.035);
       const wing = Math.max(exp.noiseSigma * 4.5, seed * 0.25);
       const segs = [];
       let inS = false, s0 = iA;
       for (let i = iA; i <= iB; i++) {
-        const ok = !isExcl(indexToPpm(exp, i)) && exp.real[i] >= seed;
-        if (ok) { if (!inS) { inS = true; s0 = i; } }
+        if (exp.real[i] >= seed) { if (!inS) { inS = true; s0 = i; } }
         else if (inS) { inS = false; segs.push([s0, i - 1]); }
       }
       if (inS) segs.push([s0, iB]);
@@ -5828,9 +5836,9 @@ function extractExperimentalSignalsForMatch(exp, exclSolvent) {
       const padPts = Math.max(2, Math.round((0.02 / exp.swPpm) * (exp.n - 1)));
       const expSegs = segs.map(([a, b]) => {
         let l = a, r = b, w = 0;
-        while (l > iA && w < maxWalk && !isExcl(indexToPpm(exp, l - 1)) && exp.real[l - 1] > wing) { l--; w++; }
+        while (l > iA && w < maxWalk && exp.real[l - 1] > wing) { l--; w++; }
         w = 0;
-        while (r < iB && w < maxWalk && !isExcl(indexToPpm(exp, r + 1)) && exp.real[r + 1] > wing) { r++; w++; }
+        while (r < iB && w < maxWalk && exp.real[r + 1] > wing) { r++; w++; }
         return [Math.max(iA, l - padPts), Math.min(iB, r + padPts)];
       });
       const merged = [];
@@ -5838,20 +5846,21 @@ function extractExperimentalSignalsForMatch(exp, exclSolvent) {
         if (!merged.length) { merged.push([a, b]); continue; }
         const prev = merged[merged.length - 1];
         const gHi = indexToPpm(exp, prev[1]), gLo = indexToPpm(exp, a);
-        const crosses = exclBands.some(([eh, el]) => el <= gHi && eh >= gLo);
-        if (gHi - gLo <= 0.08 && !crosses) prev[1] = Math.max(prev[1], b);
+        const crossesSolv = solvBands.some(sb => sb.lo <= gHi && sb.hi >= gLo);
+        if (gHi - gLo <= 0.08 && !crossesSolv) prev[1] = Math.max(prev[1], b);
         else merged.push([a, b]);
       }
       for (const [a, b] of merged) {
         const hi = indexToPpm(exp, a), lo = indexToPpm(exp, b);
         const area = computeRawArea(exp, hi, lo);
-        if (area > 0) regions.push({ hi, lo, area });
+        if (area > 0) regions.push({ hi, lo, area, fromUser: false });
       }
-      const mxA = Math.max(1e-12, ...regions.map(r => r.area));
+      const nonSolvAreas = regions.filter(r => !findSolventBand(0.5 * (r.hi + r.lo), r.hi, r.lo)).map(r => r.area);
+      const mxA = Math.max(1e-12, ...(nonSolvAreas.length ? nonSolvAreas : regions.map(r => r.area)));
       regions = regions.filter(r => r.area >= mxA * 0.02);
     }
 
-    return regions.map((r, idx) => {
+    const sigs = regions.map((r, idx) => {
       const i0 = ppmToIndex(exp, r.hi), i1 = ppmToIndex(exp, r.lo);
       let wSum = 0, pSum = 0, mxV = -Infinity;
       for (let i = Math.min(i0, i1); i <= Math.max(i0, i1); i++) {
@@ -5860,42 +5869,126 @@ function extractExperimentalSignalsForMatch(exp, exclSolvent) {
         if (exp.real[i] > mxV) mxV = exp.real[i];
       }
       const centroid = wSum > 0 ? (pSum / wSum) : 0.5 * (r.hi + r.lo);
-      return { id: `exp_h_${idx}`, ppm: centroid, hi: r.hi, lo: r.lo, area: r.area, intensity: mxV };
-    }).filter(s => !isExcl(s.ppm));
+      const sb = findSolventBand(centroid, r.hi, r.lo);
+      return {
+        id: `exp_h_${idx}`,
+        ppm: centroid,
+        hi: r.hi,
+        lo: r.lo,
+        area: r.area,
+        intensity: mxV,
+        isSolvent: Boolean(sb),
+        isTms: Boolean(sb?.isTms),
+        solventLabel: sb ? sb.label : "",
+        synthesizedSolvent: false
+      };
+    });
+
+    // If user's integrals (e.g. Auto-Integrate) skipped a solvent/H2O band that actually has a real peak in exp.real,
+    // recover it as a solvent-overlap candidate so analyte peaks hiding under CHCl3/H2O can still match!
+    if (exp.integrals.length > 0) {
+      let sIdx = sigs.length;
+      for (const b of solvBands) {
+        if (b.isTms || b.peakIdx < 0) continue;
+        const alreadyCovered = sigs.some(s => s.ppm <= b.hi && s.ppm >= b.lo);
+        if (alreadyCovered) continue;
+        const winHi = Math.min(ppmHi(exp), b.center + 0.14);
+        const winLo = Math.max(ppmLo(exp), b.center - 0.14);
+        const area = Math.max(0, computeRawArea(exp, winHi, winLo));
+        if (area > 0) {
+          sigs.push({
+            id: `exp_hs_${sIdx++}`,
+            ppm: b.center,
+            hi: winHi,
+            lo: winLo,
+            area,
+            intensity: b.peakVal,
+            isSolvent: true,
+            isTms: false,
+            solventLabel: b.label,
+            synthesizedSolvent: true
+          });
+        }
+      }
+    }
+    return sigs;
   }
 
-  // 13C: use existing peaks if present, else auto-detect non-solvent local maxima
+  // 13C: use existing peaks if present, else auto-detect local maxima (preserving solvent-band peaks tagged with isSolvent)
   let peaks = [];
   if (exp.peaks.length > 0) {
-    peaks = exp.peaks.filter(p => !isExcl(p.ppm)).map((p, idx) => ({
-      id: `exp_c_${idx}`, ppm: p.ppm, hi: p.ppm + 0.1, lo: p.ppm - 0.1, area: p.intensity, intensity: p.intensity
-    }));
+    peaks = exp.peaks.map((p, idx) => {
+      const sb = findSolventBand(p.ppm);
+      return {
+        id: `exp_c_${idx}`,
+        ppm: p.ppm,
+        hi: p.ppm + 0.1,
+        lo: p.ppm - 0.1,
+        area: p.intensity,
+        intensity: p.intensity,
+        isSolvent: Boolean(sb),
+        isTms: Boolean(sb?.isTms),
+        solventLabel: sb ? sb.label : "",
+        synthesizedSolvent: false
+      };
+    });
+    let sIdx = peaks.length;
+    for (const b of solvBands) {
+      if (b.isTms || b.peakIdx < 0) continue;
+      if (peaks.some(p => p.ppm <= b.hi && p.ppm >= b.lo)) continue;
+      peaks.push({
+        id: `exp_cs_${sIdx++}`,
+        ppm: b.center,
+        hi: b.center + 0.1,
+        lo: b.center - 0.1,
+        area: b.peakVal,
+        intensity: b.peakVal,
+        isSolvent: true,
+        isTms: false,
+        solventLabel: b.label,
+        synthesizedSolvent: true
+      });
+    }
   } else {
     const hiW = Math.min(ppmHi(exp), 220), loW = Math.max(ppmLo(exp), -5);
     const iA = Math.max(1, Math.min(ppmToIndex(exp, hiW), ppmToIndex(exp, loW)));
     const iB = Math.min(exp.n - 2, Math.max(ppmToIndex(exp, hiW), ppmToIndex(exp, loW)));
-    let nonSolvMax = 0;
+    let nonSolvMax = 0, anyMax = 0;
     for (let i = iA; i <= iB; i++) {
-      if (!isExcl(indexToPpm(exp, i)) && exp.real[i] > nonSolvMax) nonSolvMax = exp.real[i];
+      const v = exp.real[i];
+      if (v > anyMax) anyMax = v;
+      if (!inAnyBand(indexToPpm(exp, i)) && v > nonSolvMax) nonSolvMax = v;
     }
-    const minH = Math.max(exp.noiseSigma * 6, nonSolvMax * 0.04);
+    const refMax = nonSolvMax > 0 ? nonSolvMax : anyMax;
+    const minH = Math.max(exp.noiseSigma * 6, refMax * 0.04);
     const cand = [];
     for (let i = iA; i <= iB; i++) {
       const v = exp.real[i];
       if (v >= minH && v > exp.real[i - 1] && v >= exp.real[i + 1]) {
-        const ppm = indexToPpm(exp, i);
-        if (!isExcl(ppm)) cand.push({ ppm, intensity: v });
+        cand.push({ ppm: indexToPpm(exp, i), intensity: v });
       }
     }
     cand.sort((a, b) => b.intensity - a.intensity);
     const kept = [];
     for (const c of cand) {
       if (kept.every(k => Math.abs(k.ppm - c.ppm) >= 0.08)) kept.push(c);
-      if (kept.length >= 120) break;
+      if (kept.length >= 140) break;
     }
-    peaks = kept.sort((a, b) => b.ppm - a.ppm).map((p, idx) => ({
-      id: `exp_c_${idx}`, ppm: p.ppm, hi: p.ppm + 0.1, lo: p.ppm - 0.1, area: p.intensity, intensity: p.intensity
-    }));
+    peaks = kept.sort((a, b) => b.ppm - a.ppm).map((p, idx) => {
+      const sb = findSolventBand(p.ppm);
+      return {
+        id: `exp_c_${idx}`,
+        ppm: p.ppm,
+        hi: p.ppm + 0.1,
+        lo: p.ppm - 0.1,
+        area: p.intensity,
+        intensity: p.intensity,
+        isSolvent: Boolean(sb),
+        isTms: Boolean(sb?.isTms),
+        solventLabel: sb ? sb.label : "",
+        synthesizedSolvent: false
+      };
+    });
   }
   return peaks;
 }
@@ -5905,12 +5998,6 @@ function analyzeExperimentalVsPredicted(exp, pred, tolPpm, exclSolvent) {
   const is13C = exp.nucleus === "13C";
   const predSigs = is13C ? (pred?.c13Signals || []) : (pred?.h1Signals || []);
   const expSigs = extractExperimentalSignalsForMatch(exp, exclSolvent);
-
-  // For 1H, scale experimental integral areas to predicted total non-exchangeable protons
-  const predNonExchH = !is13C ? predSigs.filter(s => !s.exchangeable).reduce((a, s) => a + s.integration, 0) : 0;
-  const totalExpArea = expSigs.reduce((a, s) => a + Math.max(0, s.area), 0);
-  const areaToH = (!is13C && totalExpArea > 1e-12 && predNonExchH > 0) ? (predNonExchH / totalExpArea) : 0;
-  expSigs.forEach(s => { s.estH = s.area * areaToH; });
 
   // Optimal maximum-cardinality minimum-cost 1-to-1 bipartite matching (avoids greedy stealing)
   const nP = predSigs.length, nE = expSigs.length;
@@ -5931,10 +6018,14 @@ function analyzeExperimentalVsPredicted(exp, pred, tolPpm, exclSolvent) {
     for (let pi = 0; pi < nP; pi++) {
       for (let ei = 0; ei < nE; ei++) {
         const p = predSigs[pi], e = expSigs[ei];
+        // Don't match ordinary aliphatic signals to TMS (0 ppm) unless predicted near 0 ppm
+        if (e.isTms && Math.abs(p.shift) > (is13C ? 3.0 : 0.30)) continue;
         const rawDelta = p.shift - e.ppm;
         const inBounds = !is13C && p.shift <= e.hi + 0.15 && p.shift >= e.lo - 0.15;
         if (Math.abs(rawDelta) <= tolPpm || inBounds) {
-          const cost = (!is13C && p.shift <= e.hi && p.shift >= e.lo) ? Math.abs(rawDelta) * 0.5 : Math.abs(rawDelta);
+          let cost = (!is13C && p.shift <= e.hi && p.shift >= e.lo) ? Math.abs(rawDelta) * 0.5 : Math.abs(rawDelta);
+          // Slight tie-breaker preference for clean non-solvent peaks when equally close
+          if (e.isSolvent) cost += is13C ? 0.25 : 0.03;
           addEdge(P0 + pi, E0 + ei, 1, cost);
           validPair.set(`${pi}:${ei}`, { cost, delta: rawDelta });
         }
@@ -5985,17 +6076,25 @@ function analyzeExperimentalVsPredicted(exp, pred, tolPpm, exclSolvent) {
       }
     }
 
-    // Second pass (1H only): allow still-unmatched predicted signals to share broad experimental multiplets (>= 0.25 ppm wide)
+    // Second pass (1H only): allow still-unmatched predicted signals to co-assign into overlapping experimental multiplets
+    // (broad multiplets >= 0.25 ppm, OR tightly clustered/solvent-overlapped signals within <= 0.28 ppm)
     if (!is13C) {
       for (let pi = 0; pi < nP; pi++) {
         if (matchedPred.has(pi)) continue;
+        const p = predSigs[pi];
         let bestEi = -1, bestCost = Infinity, bestDelta = 0;
         for (let ei = 0; ei < nE; ei++) {
           const e = expSigs[ei];
-          if (e.hi - e.lo < 0.25) continue;
           const info = validPair.get(`${pi}:${ei}`);
-          if (info && info.cost < bestCost) {
-            bestCost = info.cost; bestEi = ei; bestDelta = info.delta;
+          if (!info) continue;
+          const isBroad = (e.hi - e.lo) >= 0.25;
+          const tightClose = Math.abs(info.delta) <= Math.min(tolPpm, 0.28) || (p.shift <= e.hi + 0.08 && p.shift >= e.lo - 0.08);
+          const alreadyOnE = expUsage.get(ei) || [];
+          const closeToPeer = alreadyOnE.some(pj => Math.abs(predSigs[pj].shift - p.shift) <= 0.25);
+          if (isBroad || (tightClose && (e.isSolvent || closeToPeer))) {
+            if (info.cost < bestCost) {
+              bestCost = info.cost; bestEi = ei; bestDelta = info.delta;
+            }
           }
         }
         if (bestEi >= 0) {
@@ -6008,14 +6107,46 @@ function analyzeExperimentalVsPredicted(exp, pred, tolPpm, exclSolvent) {
     }
   }
 
+  // Calibrate 1H integral-to-proton scale using clean matched NON-solvent peaks first so residual CHCl3/H2O never distorts scaling
+  const predNonExchH = !is13C ? predSigs.filter(s => !s.exchangeable).reduce((a, s) => a + s.integration, 0) : 0;
+  let areaToH = 0;
+  if (!is13C) {
+    let cleanPredH = 0, cleanArea = 0;
+    let allMatchedPredH = 0, allMatchedArea = 0;
+    for (const [ei, pIndices] of expUsage.entries()) {
+      const e = expSigs[ei];
+      const pH = pIndices.reduce((s, pi) => s + predSigs[pi].integration, 0);
+      allMatchedPredH += pH;
+      allMatchedArea += Math.max(0, e.area);
+      if (!e.isSolvent) {
+        cleanPredH += pH;
+        cleanArea += Math.max(0, e.area);
+      }
+    }
+    if (cleanPredH > 0 && cleanArea > 1e-12) {
+      areaToH = cleanPredH / cleanArea;
+    } else if (allMatchedPredH > 0 && allMatchedArea > 1e-12) {
+      areaToH = allMatchedPredH / allMatchedArea;
+    } else {
+      const nonSolvArea = expSigs.filter(s => !s.isSolvent).reduce((a, s) => a + Math.max(0, s.area), 0);
+      const anyArea = expSigs.reduce((a, s) => a + Math.max(0, s.area), 0);
+      const denom = nonSolvArea > 1e-12 ? nonSolvArea : anyArea;
+      if (denom > 1e-12 && predNonExchH > 0) areaToH = predNonExchH / denom;
+    }
+  }
+  expSigs.forEach(s => { s.estH = s.area * areaToH; });
+
   // Build row assignments
   const rows = predSigs.map((p, pi) => {
     const m = matchedPred.get(pi);
     const e = m ? expSigs[m.ei] : null;
     const absD = m ? Math.abs(m.delta) : null;
+    const sharedGroup = m ? (expUsage.get(m.ei) || []) : [];
+    const sharedPredH = sharedGroup.length > 1 ? sharedGroup.reduce((s, idx) => s + predSigs[idx].integration, 0) : p.integration;
     let status = "missing";
     if (m) {
-      status = absD <= tolPpm * 0.5 ? "good" : "warn";
+      if (e.isSolvent) status = "solvent";
+      else status = absD <= tolPpm * 0.5 ? "good" : "warn";
     } else if (!is13C && p.exchangeable) {
       status = "exch"; // Exchangeable OH/NH often broad/invisible in aprotic or D2O solvents
     }
@@ -6024,7 +6155,10 @@ function analyzeExperimentalVsPredicted(exp, pred, tolPpm, exclSolvent) {
       exp: e,
       delta: m ? m.delta : null,
       absDelta: absD,
-      status
+      status,
+      solventLabel: e?.isSolvent ? e.solventLabel : "",
+      sharedCount: sharedGroup.length,
+      sharedPredH
     };
   });
 
@@ -6032,23 +6166,35 @@ function analyzeExperimentalVsPredicted(exp, pred, tolPpm, exclSolvent) {
   const coreRows = rows.filter(r => !(!is13C && r.pred.exchangeable && !r.exp));
   const matchedCore = coreRows.filter(r => r.exp !== null);
   const coverage = coreRows.length > 0 ? (matchedCore.length / coreRows.length) : 0;
+  const solventOverlapCount = matchedCore.filter(r => r.status === "solvent").length;
 
   const deltas = matchedCore.map(r => r.absDelta);
   const mae = deltas.length > 0 ? (deltas.reduce((a, b) => a + b, 0) / deltas.length) : null;
   const maxDelta = deltas.length > 0 ? Math.max(...deltas) : null;
 
-  // Unexplained strong experimental signals
-  const unexplained = expSigs.filter((_, ei) => !expUsage.has(ei));
+  // Unexplained strong experimental signals (when exclSolvent is checked, ignore unmatched solvent/H2O/TMS peaks!)
+  const unexplained = expSigs.filter((e, ei) => {
+    if (expUsage.has(ei)) return false;
+    if (e.synthesizedSolvent) return false;
+    if (exclSolvent && e.isSolvent) return false;
+    return true;
+  });
 
-  // Integral consistency (1H only)
+  // Integral consistency (1H only): on solvent-overlapped peaks, extra solvent/H2O area is expected so only penalize if obsH is far too small
   let intScore = 1.0;
   if (!is13C && matchedCore.length > 0) {
     let errSum = 0, cnt = 0;
     for (const [ei, pIndices] of expUsage.entries()) {
+      const e = expSigs[ei];
       const predH = pIndices.reduce((s, pi) => s + predSigs[pi].integration, 0);
-      const obsH = expSigs[ei].estH;
+      const obsH = e.estH;
       if (predH > 0) {
-        errSum += Math.min(1, Math.abs(obsH - predH) / Math.max(1, predH));
+        if (e.isSolvent) {
+          const shortfall = obsH < predH * 0.75 ? Math.min(1, (predH - obsH) / Math.max(1, predH)) : 0;
+          errSum += shortfall;
+        } else {
+          errSum += Math.min(1, Math.abs(obsH - predH) / Math.max(1, predH));
+        }
         cnt++;
       }
     }
@@ -6074,6 +6220,7 @@ function analyzeExperimentalVsPredicted(exp, pred, tolPpm, exclSolvent) {
     matchedCount: matchedCore.length,
     totalCoreCount: coreRows.length,
     exchUnmatchedCount: rows.filter(r => r.status === "exch").length,
+    solventOverlapCount,
     mae,
     maxDelta,
     intScore,
@@ -6200,8 +6347,15 @@ function renderMatchTableAndKpis() {
   // 2. Coverage KPI
   covCard.classList.add(res.coverage >= 0.8 ? "good" : (res.coverage >= 0.5 ? "warn" : "bad"));
   document.getElementById("kpiCovVal").textContent = `${res.matchedCount} / ${res.totalCoreCount} (${Math.round(res.coverage * 100)}%)`;
-  document.getElementById("kpiCovSub").textContent = res.exchUnmatchedCount > 0
-    ? (isKo ? `교환성(OH/NH) ${res.exchUnmatchedCount}개 별도` : `+${res.exchUnmatchedCount} exchangeable OH/NH`)
+  const covNotes = [];
+  if (res.solventOverlapCount > 0) {
+    covNotes.push(isKo ? `용매 겹침 ${res.solventOverlapCount}개 포함` : `${res.solventOverlapCount} solvent-overlapped`);
+  }
+  if (res.exchUnmatchedCount > 0) {
+    covNotes.push(isKo ? `교환성(OH/NH) ${res.exchUnmatchedCount}개 별도` : `+${res.exchUnmatchedCount} exchangeable OH/NH`);
+  }
+  document.getElementById("kpiCovSub").textContent = covNotes.length > 0
+    ? covNotes.join(" · ")
     : (isKo ? "예측된 핵심 신호 기준" : "Non-exchangeable predicted signals");
 
   // 3. MAE KPI
@@ -6234,14 +6388,17 @@ function renderMatchTableAndKpis() {
     const deltaTxt = r.delta !== null ? `${r.delta >= 0 ? "+" : ""}${r.delta.toFixed(dec)}` : "—";
     const intTxt = is13C
       ? `${p.count}C`
-      : `${p.integration}H / ${r.exp ? r.exp.estH.toFixed(1) + "H" : "—"}`;
+      : `${p.integration}H${r.sharedCount > 1 ? ` (Σ${r.sharedPredH}H)` : ""} / ${r.exp ? r.exp.estH.toFixed(1) + "H" : "—"}`;
+    const solvTitle = r.solventLabel ? ` title="${escapeHtml(r.solventLabel)}"` : "";
     const statusBadge = r.status === "good"
       ? `<span class="badge badge-emerald">${isKo ? "✅ 일치" : "✅ Match"}</span>`
-      : r.status === "warn"
-        ? `<span class="badge badge-amber">${isKo ? "⚠️ 이동" : "⚠️ Shifted"}</span>`
-        : r.status === "exch"
-          ? `<span class="badge badge-slate">${isKo ? "🟡 교환성" : "🟡 Exch."}</span>`
-          : `<span class="badge badge-rose">${isKo ? "❌ 미검출" : "❌ Missing"}</span>`;
+      : r.status === "solvent"
+        ? `<span class="badge badge-teal"${solvTitle}>${isKo ? "🫧 용매겹침" : "🫧 Solv. Overlap"}${r.solventLabel ? ` (${escapeHtml(r.solventLabel.split(" ")[0])})` : ""}</span>`
+        : r.status === "warn"
+          ? `<span class="badge badge-amber">${isKo ? "⚠️ 이동" : "⚠️ Shifted"}</span>`
+          : r.status === "exch"
+            ? `<span class="badge badge-slate">${isKo ? "🟡 교환성" : "🟡 Exch."}</span>`
+            : `<span class="badge badge-rose">${isKo ? "❌ 미검출" : "❌ Missing"}</span>`;
     const hl = molplyState.highlightedSignalId === p.id ? "selected" : "";
     return `
       <tr class="${hl}" data-match-sig="${p.id}" style="cursor:pointer;">
@@ -6345,32 +6502,45 @@ function renderMatchCanvas() {
     ctx.setLineDash([]);
   }
 
-  // Draw matched signal connectors & labels
+  // Draw matched signal connectors & collision-free labels
   const res = molplyState.matchResult;
   if (res) {
-    for (const r of res.rows) {
-      const pPpm = r.pred.shift;
+    const labelRowsX = [-1e9, -1e9, -1e9];
+    const visRows = res.rows
+      .filter(r => r.pred.shift <= viewHi && r.pred.shift >= viewLo)
+      .map(r => ({ r, px: ppmToX(r.pred.shift) }))
+      .sort((a, b) => a.px - b.px);
+
+    for (const { r, px } of visRows) {
       const isHl = molplyState.highlightedSignalId === r.pred.id;
-      if (pPpm <= viewHi && pPpm >= viewLo) {
-        const px = ppmToX(pPpm);
-        if (r.exp && r.exp.ppm <= viewHi && r.exp.ppm >= viewLo) {
-          const ex = ppmToX(r.exp.ppm);
-          ctx.strokeStyle = isHl ? "#059669" : "rgba(5, 150, 105, 0.45)";
-          ctx.lineWidth = isHl ? 2.0 : 1.0;
-          ctx.setLineDash([3, 3]);
-          ctx.beginPath();
-          ctx.moveTo(ex, padT + 14);
-          ctx.lineTo(ex, expBaseY);
-          ctx.lineTo(px, predBaseY);
-          ctx.lineTo(px, isMirror ? (padT + plotH - 8) : (padT + 14));
-          ctx.stroke();
-          ctx.setLineDash([]);
-        }
-        ctx.fillStyle = isHl ? "#0f172a" : (r.status === "missing" ? "#e11d48" : "#047857");
-        ctx.font = isHl ? "700 11px ui-monospace, monospace" : "600 9.5px ui-monospace, monospace";
-        ctx.textAlign = "center";
-        ctx.fillText(r.pred.label, px, isMirror ? (padT + plotH - 3) : (padT + 11));
+      const isSolv = r.status === "solvent";
+      if (r.exp && r.exp.ppm <= viewHi && r.exp.ppm >= viewLo) {
+        const ex = ppmToX(r.exp.ppm);
+        ctx.strokeStyle = isHl
+          ? (isSolv ? "#0f766e" : "#059669")
+          : (isSolv ? "rgba(13, 148, 136, 0.50)" : "rgba(5, 150, 105, 0.45)");
+        ctx.lineWidth = isHl ? 2.0 : 1.0;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(ex, padT + 14);
+        ctx.lineTo(ex, expBaseY);
+        ctx.lineTo(px, predBaseY);
+        ctx.lineTo(px, isMirror ? (padT + plotH - 12) : (padT + 14));
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
+      // Stagger labels vertically across up to 3 rows when close horizontally
+      let rowIdx = 0;
+      for (let k = 0; k < labelRowsX.length; k++) {
+        if (px - labelRowsX[k] >= 22) { rowIdx = k; break; }
+        rowIdx = (k + 1) % labelRowsX.length;
+      }
+      labelRowsX[rowIdx] = px;
+      const ly = isMirror ? (padT + plotH - 3 - rowIdx * 11) : (padT + 11 + rowIdx * 11);
+      ctx.fillStyle = isHl ? "#0f172a" : (r.status === "missing" ? "#e11d48" : (isSolv ? "#0d9488" : "#047857"));
+      ctx.font = isHl ? "700 11px ui-monospace, monospace" : "600 9.5px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(r.pred.label, px, ly);
     }
   }
 

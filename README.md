@@ -35,7 +35,7 @@ MolPly-NMR is a zero-dependency, single-file interactive web workbench for visua
 - **Raw `fid` → FFT Reprocessing**: Time-domain FID preview (with `GRPDLY` marker), Exponential/Gaussian/Sine-Bell apodization (`LB`), Zero-Filling (`32K / 64K / 128K`), automatic Bruker digital filter `GRPDLY` compensation (auto-skipped for `convdta` / `DIGMOD=0`), Radix-2 Cooley-Tukey FFT, and 1-click **Restore TopSpin `1r`**.
 
 ### Phase 5 — Live MolPly 2D Structure Editor (`<iframe>`) & Automated NMR Verification
-- **Live MolPly Integration**: Embeds [MolPly](https://sbtimlee-git.github.io/molply/) directly inside the `구조 예측 & 비교 (MolPly)` tab via `<iframe>` + `postMessage` bridge (`molply:ready`, `molply:change`, `molply:export`, `molply:load`) with configurable embed URL and SMILES quick-load/presets.
+- **Live MolPly Integration**: Embeds [MolPly](https://sbtimlee-git.github.io/molply/) directly inside the `구조 예측 & 비교` tab via `<iframe>` + `postMessage` bridge (`molply:ready`, `molply:change`, `molply:export`, `molply:load`) with configurable embed URL and SMILES quick-load/presets.
 - **Instant Built-in ¹H / ¹³C NMR Predictor**: Runs MolPly's empirical chemical shift & J-coupling rules (aromatic/aliphatic/heteroaromatic environments, Morgan symmetry equivalence, Pascal multiplet splitting) directly in-browser on every real-time structure edit.
 - **Automated Experimental ↔ Predicted Comparison Engine**:
   - **Mirror (Top: Exp / Bottom: Pred) & Overlay** interactive High-DPI spectrum chart with zoom, Y-gain, solvent exclusion, and matched signal connectors.
@@ -49,7 +49,7 @@ MolPly-NMR is a zero-dependency, single-file interactive web workbench for visua
 
 1. Open the **[Live Web App](https://sbtimlee-git.github.io/molply-nmr/)** (or open `index.html` locally in any modern browser).
 2. Upload via the header `파일 업로드 ▾` menu (`ZIP 파일` / `폴더`) or drag & drop one or multiple Bruker TopSpin `.zip` archives / experiment folders anywhere on the page.
-3. Switch to the `구조 예측 & 비교 (MolPly)` tab to draw or load your target compound in MolPly and automatically verify it against your experimental `¹H` or `¹³C` NMR spectrum.
+3. Switch to the `구조 예측 & 비교` tab to draw or load your target compound in MolPly and automatically verify it against your experimental `¹H` or `¹³C` NMR spectrum.
 4. Use `⚙️ Processing` to adjust phase, subtract baseline, inspect raw FID, or re-run FFT directly in your browser.
 
 ## License
