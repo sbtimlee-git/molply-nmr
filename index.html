@@ -106,6 +106,28 @@
   .btn-mode { padding: 5px 10px; font-size: 11.5px; border-radius: 6px; }
   .btn-mode.active, .btn-mode.active:hover:not(:disabled) { background: #0f172a; color: #fff; border-color: #0f172a; }
 
+  /* Upload hover dropdown */
+  .upload-dropdown { position: relative; display: inline-block; }
+  .upload-menu {
+    position: absolute; top: calc(100% + 5px); right: 0; min-width: 170px;
+    background: #fff; border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14); padding: 4px; z-index: 80;
+    display: none; flex-direction: column; gap: 2px;
+  }
+  .upload-menu::before {
+    content: ""; position: absolute; top: -8px; left: 0; right: 0; height: 8px;
+  }
+  .upload-dropdown:hover .upload-menu,
+  .upload-dropdown:focus-within .upload-menu { display: flex; }
+  .upload-item {
+    border: none; background: transparent; text-align: left; width: 100%;
+    padding: 7px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;
+    color: #1e293b; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    white-space: nowrap;
+  }
+  .upload-item:hover { background: var(--blue-soft); color: var(--blue); }
+  .upload-sub { font-size: 10.5px; color: var(--muted); font-family: ui-monospace, monospace; font-weight: 500; }
+
   /* Layout */
   .layout { display: flex; min-height: calc(100vh - 53px); max-width: 1760px; margin: 0 auto; }
   aside {
@@ -350,9 +372,22 @@
   </div>
 
   <div class="actions">
-    <button class="btn btn-primary btn-sm" id="hdrZipBtn" data-i18n="openZip">ZIP 열기</button>
-    <button class="btn btn-sm" id="hdrDirBtn" data-i18n="openFolder">폴더 열기</button>
-    <button class="btn btn-sm" id="hdrDemoBtn" data-i18n="loadDemo">데모 데이터</button>
+    <div class="upload-dropdown">
+      <button class="btn btn-primary btn-sm" id="hdrUploadBtn" type="button">
+        <span data-i18n="uploadFiles">파일 업로드</span>
+        <span style="font-size:10px;opacity:0.85;">▾</span>
+      </button>
+      <div class="upload-menu" role="menu">
+        <button class="upload-item" id="hdrZipBtn" type="button" role="menuitem">
+          <span data-i18n="uploadZipOpt">ZIP 파일</span>
+          <span class="upload-sub">.zip</span>
+        </button>
+        <button class="upload-item" id="hdrDirBtn" type="button" role="menuitem">
+          <span data-i18n="uploadDirOpt">폴더</span>
+          <span class="upload-sub">Folder</span>
+        </button>
+      </div>
+    </div>
     <div class="lang-switch">
       <button class="lang-btn active" data-lang="ko">KR</button>
       <button class="lang-btn" data-lang="en">EN</button>
@@ -368,7 +403,7 @@
     <div>
       <div class="sec-title">
         <span style="display:inline-flex;align-items:center;gap:6px;">
-          <span data-i18n="expList">실험 목록 (EXPNO)</span>
+          <span data-i18n="expList">실험 목록</span>
           <span class="badge badge-slate" id="datasetCountBadge">0</span>
         </span>
         <button class="btn btn-xs" id="clearAllBtn" data-i18n="clearAll">초기화</button>
@@ -826,15 +861,10 @@ const I18N = {
     tabSingle: "스펙트럼 분석",
     tabCompare: "다중 비교 (Overlay/Stack)",
     tabInfo: "파라미터 & 이력",
-    openZip: "ZIP 열기",
-    openFolder: "폴더 열기",
-    loadDemo: "데모 데이터",
-    dataImport: "데이터 불러오기",
-    dropHere: "Bruker .zip 또는 폴더 드롭",
-    dropSub: "1r / procs / acqus / intrng / peaklist.xml",
-    selectZip: "ZIP 선택",
-    selectDir: "폴더 선택",
-    expList: "실험 목록 (EXPNO)",
+    uploadFiles: "파일 업로드",
+    uploadZipOpt: "ZIP 파일",
+    uploadDirOpt: "폴더",
+    expList: "실험 목록",
     clearAll: "초기화",
     displayOpts: "표시 & 레퍼런스 옵션",
     optGrid: "그리드 라인 표시",
@@ -907,7 +937,6 @@ const I18N = {
     toastIntNone: "이 실험에는 TopSpin 적분 파일(intrng)이 없습니다.",
     toastAutoPicked: (n) => `현재 표시 영역에서 ${n}개 피크를 검출했습니다.`,
     toastCalibrated: (d) => `화학적 이동 기준이 ${d >= 0 ? "+" : ""}${d.toFixed(4)} ppm 보정되었습니다.`,
-    toastDemoLoaded: "합성 데모 데이터(¹H + ¹³C)가 로드되었습니다.",
     toggleProc: "⚙️ 신호처리 (위상/베이스라인/FFT)",
     procPhaseTitle: "① 위상 보정 (Phase · 1r/1i)",
     pivotPpm: "피벗 (Pivot ppm)",
@@ -952,15 +981,10 @@ const I18N = {
     tabSingle: "Spectrum Analysis",
     tabCompare: "Multi Compare (Overlay/Stack)",
     tabInfo: "Parameters & Audit",
-    openZip: "Open ZIP",
-    openFolder: "Open Folder",
-    loadDemo: "Demo Data",
-    dataImport: "Data Import",
-    dropHere: "Drop Bruker .zip or Folder",
-    dropSub: "1r / procs / acqus / intrng / peaklist.xml",
-    selectZip: "Select ZIP",
-    selectDir: "Select Folder",
-    expList: "Experiments (EXPNO)",
+    uploadFiles: "Upload Files",
+    uploadZipOpt: "ZIP File",
+    uploadDirOpt: "Folder",
+    expList: "Experiments",
     clearAll: "Clear",
     displayOpts: "Display & Reference",
     optGrid: "Show Grid Lines",
@@ -1033,7 +1057,6 @@ const I18N = {
     toastIntNone: "No TopSpin intrng file found in this experiment.",
     toastAutoPicked: (n) => `Auto-picked ${n} peaks in current view.`,
     toastCalibrated: (d) => `Chemical shift calibrated by ${d >= 0 ? "+" : ""}${d.toFixed(4)} ppm.`,
-    toastDemoLoaded: "Synthetic demo dataset (¹H + ¹³C) loaded.",
     toggleProc: "⚙️ Processing (Phase/Baseline/FFT)",
     procPhaseTitle: "① Phase Correction (1r/1i)",
     pivotPpm: "Pivot (ppm)",
@@ -1460,9 +1483,9 @@ function buildExperimentsFromFileMap(files, fidInfo, datasetLabel) {
 }
 
 // ----------------------------------------------------------------------------
-// 5. SYNTHETIC DEMO GENERATOR (Complex 1H & 13C Lorentzian Spectra + FID)
+// 5. SYNTHETIC EXAMPLE GENERATOR (Complex 1H & 13C Lorentzian Spectra + FID)
 // ----------------------------------------------------------------------------
-function generateDemoExperiments() {
+function generateExampleExperiments() {
   const makeComplexLorentzian = (n, hi, lo, peaks, noiseAmp) => {
     const re = new Float64Array(n);
     const im = new Float64Array(n);
@@ -1489,7 +1512,7 @@ function generateDemoExperiments() {
     return { re, im };
   };
 
-  // Demo 1H: Ethyl 4-methoxybenzoate in CD3CN (850 MHz)
+  // Example 1H: Ethyl 4-methoxybenzoate in CD3CN (850 MHz)
   const sfH = 850.51;
   const jAr = 8.8 / sfH;
   const jEt = 7.1 / sfH;
@@ -1508,8 +1531,8 @@ function generateDemoExperiments() {
   const nH = 32768;
   const { re: realH, im: imagH } = makeComplexLorentzian(nH, 12.0, -1.0, h1Peaks, 6000);
   const expH = {
-    id: "demo_1H", dataset: "Demo (Ethyl 4-methoxybenzoate)", expno: "1", procno: "1",
-    title: "1H (Demo)", nucleus: "1H", solvent: "CD3CN", solventKey: "CD3CN", pulprog: "zg30", ns: 32,
+    id: "example_1H", dataset: "Example (Ethyl 4-methoxybenzoate)", expno: "1", procno: "1",
+    title: "1H (Example)", nucleus: "1H", solvent: "CD3CN", solventKey: "CD3CN", pulprog: "zg30", ns: 32,
     sf: sfH, swP: 13.0 * sfH, swPpm: 13.0, rawOffset: 12.0, shiftOffset: 0, cmpShiftPpm: 0,
     n: nH, real: realH, imag: imagH,
     origReal: realH.slice(), origImag: imagH.slice(), origN: nH, origRawOffset: 12.0,
@@ -1518,10 +1541,10 @@ function generateDemoExperiments() {
     phaseDelta0: 0, phaseDelta1: 0, phasePivotPpm: 3.84,
     baselineCurve: null, baselineApplied: false, showBaselinePreview: false,
     maxVal: 3.2e6, minVal: -1.5e4, noiseSigma: estimateNoiseSigma(realH),
-    acqus: { NUC1: "1H", SOLVENT: "CD3CN", PULPROG: "zg30", NS: "32", SFO1: "850.515", BF1: "850.51", O1: "4677.8", SW_h: String(13.0 * sfH), TD: "65536", DTYPA: "0", DIGMOD: "0", DSPFVS: "-1", GRPDLY: "0", TE: "298.15", PROBHD: "CP TCI 850S4 (Demo)" },
+    acqus: { NUC1: "1H", SOLVENT: "CD3CN", PULPROG: "zg30", NS: "32", SFO1: "850.515", BF1: "850.51", O1: "4677.8", SW_h: String(13.0 * sfH), TD: "65536", DTYPA: "0", DIGMOD: "0", DSPFVS: "-1", GRPDLY: "0", TE: "298.15", PROBHD: "CP TCI 850S4 (Example)" },
     procs: { SI: String(nH), SF: String(sfH), OFFSET: "12.0", SW_p: String(13.0 * sfH), NC_proc: "0", BYTORDP: "0", DTYPP: "0", LB: "0.3", PHC0: "0", PHC1: "0" },
     fidBytes: 0,
-    auditText: "Demo synthetic 1H NMR spectrum (Ethyl 4-methoxybenzoate in CD3CN, 850 MHz).\nDrop your Bruker TopSpin .zip or folder anywhere to analyze real data and run Raw FID → FFT!",
+    auditText: "Example synthetic 1H NMR spectrum (Ethyl 4-methoxybenzoate in CD3CN, 850 MHz).\nDrop your Bruker TopSpin .zip or folder anywhere to analyze real data and run Raw FID → FFT!",
     topspinIntrng: [{ hi: 8.05, lo: 7.85 }, { hi: 7.10, lo: 6.90 }, { hi: 4.42, lo: 4.18 }, { hi: 3.92, lo: 3.76 }, { hi: 1.44, lo: 1.22 }],
     topspinIntTxt: [{ num: 1, hi: 8.05, lo: 7.85, value: 2.0 }, { num: 2, hi: 7.10, lo: 6.90, value: 2.0 }, { num: 3, hi: 4.42, lo: 4.18, value: 2.0 }, { num: 4, hi: 3.92, lo: 3.76, value: 3.0 }, { num: 5, hi: 1.44, lo: 1.22, value: 3.0 }],
     topspinXmlPeaks: [],
@@ -1531,7 +1554,7 @@ function generateDemoExperiments() {
   };
   applyTopSpinIntegrals(expH);
 
-  // Demo 13C: Ethyl 4-methoxybenzoate in CD3CN (214 MHz)
+  // Example 13C: Ethyl 4-methoxybenzoate in CD3CN (214 MHz)
   const sfC = 213.86;
   const jCD = 21.0 / sfC;
   const c13Peaks = [
@@ -1547,8 +1570,8 @@ function generateDemoExperiments() {
   const nC = 32768;
   const { re: realC, im: imagC } = makeComplexLorentzian(nC, 220.0, -20.0, c13Peaks, 1.2e6);
   const expC = {
-    id: "demo_13C", dataset: "Demo (Ethyl 4-methoxybenzoate)", expno: "2", procno: "1",
-    title: "13C (Demo)", nucleus: "13C", solvent: "CD3CN", solventKey: "CD3CN", pulprog: "zgpg30", ns: 2048,
+    id: "example_13C", dataset: "Example (Ethyl 4-methoxybenzoate)", expno: "2", procno: "1",
+    title: "13C (Example)", nucleus: "13C", solvent: "CD3CN", solventKey: "CD3CN", pulprog: "zgpg30", ns: 2048,
     sf: sfC, swP: 240.0 * sfC, swPpm: 240.0, rawOffset: 220.0, shiftOffset: 0, cmpShiftPpm: 0,
     n: nC, real: realC, imag: imagC,
     origReal: realC.slice(), origImag: imagC.slice(), origN: nC, origRawOffset: 220.0,
@@ -1557,10 +1580,10 @@ function generateDemoExperiments() {
     phaseDelta0: 0, phaseDelta1: 0, phasePivotPpm: 1.32,
     baselineCurve: null, baselineApplied: false, showBaselinePreview: false,
     maxVal: 7.0e8, minVal: -3.0e6, noiseSigma: estimateNoiseSigma(realC),
-    acqus: { NUC1: "13C", NUC2: "1H", SOLVENT: "CD3CN", PULPROG: "zgpg30", NS: "2048", SFO1: "213.882", BF1: "213.861", O1: "21386.0", SW_h: String(240.0 * sfC), TD: "65536", DTYPA: "0", DIGMOD: "0", DSPFVS: "-1", GRPDLY: "0", TE: "298.15", PROBHD: "CP TCI 850S4 (Demo)" },
+    acqus: { NUC1: "13C", NUC2: "1H", SOLVENT: "CD3CN", PULPROG: "zgpg30", NS: "2048", SFO1: "213.882", BF1: "213.861", O1: "21386.0", SW_h: String(240.0 * sfC), TD: "65536", DTYPA: "0", DIGMOD: "0", DSPFVS: "-1", GRPDLY: "0", TE: "298.15", PROBHD: "CP TCI 850S4 (Example)" },
     procs: { SI: String(nC), SF: String(sfC), OFFSET: "220.0", SW_p: String(240.0 * sfC), NC_proc: "6", BYTORDP: "0", DTYPP: "0", LB: "1.0", PHC0: "0", PHC1: "0" },
     fidBytes: 0,
-    auditText: "Demo synthetic 13C{1H} NMR spectrum (Ethyl 4-methoxybenzoate in CD3CN, 214 MHz).",
+    auditText: "Example synthetic 13C{1H} NMR spectrum (Ethyl 4-methoxybenzoate in CD3CN, 214 MHz).",
     topspinIntrng: [], topspinIntTxt: [],
     topspinXmlPeaks: [
       { ppm: 166.9, relInt: 0.06 }, { ppm: 164.4, relInt: 0.07 }, { ppm: 132.1, relInt: 0.15 },
@@ -3094,7 +3117,8 @@ function renderCompareCanvas() {
     ctx.fillStyle = "#1e293b";
     ctx.font = "600 11px -apple-system, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText(`#${exp.expno} ${exp.title} (NS:${exp.ns})`, padL + plotW + 22, labelY + 2);
+    const shortTitle = exp.title.length > 22 ? `${exp.title.slice(0, 21)}…` : exp.title;
+    ctx.fillText(shortTitle, padL + plotW + 22, labelY + 2);
   });
 
   // Drag box
@@ -3177,19 +3201,17 @@ function renderExpList() {
     return;
   }
 
-  const multiDataset = new Set(state.experiments.map(e => e.dataset)).size > 1;
   list.innerHTML = filtered.map(exp => {
     const active = exp.id === state.activeExpId ? "active" : "";
     const nucCls = exp.nucleus === "1H" ? "badge" : "badge badge-violet";
     const extras = [];
     if (exp.topspinIntrng.length) extras.push(`∫${exp.topspinIntrng.length}`);
     if (exp.topspinXmlPeaks.length) extras.push(`📍${exp.topspinXmlPeaks.length}`);
-    const labelPrefix = (multiDataset && exp.dataset !== exp.expno) ? `${escapeHtml(exp.dataset)} · ` : "";
     return `
       <div class="exp-item ${active}" data-exp-id="${exp.id}">
         <button class="exp-del" data-del-exp="${exp.id}" title="Remove">✕</button>
         <div class="exp-top">
-          <div class="exp-name">${labelPrefix}#${exp.expno} · ${escapeHtml(exp.title)}</div>
+          <div class="exp-name">${escapeHtml(exp.title)}</div>
         </div>
         <div class="exp-meta">
           <span class="${nucCls}">${escapeHtml(exp.nucleus)}</span>
@@ -3231,7 +3253,7 @@ function renderActiveHeader() {
     document.getElementById("curShiftBadge").classList.add("hidden");
     return;
   }
-  document.getElementById("curExpTitle").textContent = `${exp.dataset} · #${exp.expno} (${exp.title})`;
+  document.getElementById("curExpTitle").textContent = exp.title;
   document.getElementById("curNucBadge").textContent = exp.nucleus;
   document.getElementById("curSolventBadge").textContent = exp.solvent;
   document.getElementById("curFreqBadge").textContent = `${exp.sf.toFixed(2)} MHz · ${exp.pulprog} · NS ${exp.ns}`;
@@ -3439,7 +3461,7 @@ function renderCompareChips() {
     return `
       <label class="cmp-chip ${checked ? "checked" : ""}" data-cmp-id="${exp.id}">
         <span class="swatch" style="background:${swatch};"></span>
-        <span>#${exp.expno} ${escapeHtml(exp.title)} (${exp.nucleus})</span>
+        <span>${escapeHtml(exp.title)} (${exp.nucleus})</span>
       </label>`;
   }).join("");
 
@@ -3469,9 +3491,9 @@ function renderCompareAlignBar() {
     const color = COMPARE_PALETTE[idx % COMPARE_PALETTE.length];
     const step = exp.nucleus === "13C" ? "0.02" : "0.005";
     return `
-      <span class="align-item">
+      <span class="align-item" title="${escapeHtml(exp.title)}">
         <span class="swatch" style="background:${color};"></span>
-        <span class="mono">#${exp.expno}</span>
+        <span style="max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(exp.title)}</span>
         <input type="number" class="mono" data-align-id="${exp.id}" value="${(exp.cmpShiftPpm || 0).toFixed(3)}" step="${step}" style="width:66px;padding:2px 4px;font-size:11px;text-align:right;" />
       </span>`;
   }).join("");
@@ -3606,7 +3628,7 @@ function renderInfoTab() {
     auditPre.textContent = "-";
     return;
   }
-  badge.textContent = `#${exp.expno} · ${exp.title} (${exp.nucleus})`;
+  badge.textContent = `${exp.title} (${exp.nucleus})`;
   const a = exp.acqus, p = exp.procs;
   const dtypaDesc = a.DTYPA === "2" ? "2 (float64 — high NS)" : `${a.DTYPA || "0"} (int32)`;
   const digmodDesc = a.DIGMOD === "0" ? "0 (convdta applied / analog)" : `${a.DIGMOD || "1"} (Digital, GRPDLY=${a.GRPDLY || "-"})`;
@@ -4075,8 +4097,8 @@ async function handleDropEvent(ev) {
 }
 
 function ingestExperiments(newExps) {
-  // Replace synthetic demo if only demo was present
-  if (state.experiments.every(e => e.id.startsWith("demo_"))) {
+  // Replace synthetic example if only example was present
+  if (state.experiments.every(e => e.id.startsWith("example_"))) {
     state.experiments = [];
     state.cmpSelectedIds.clear();
   }
@@ -4165,15 +4187,6 @@ function init() {
   zipInput.onchange = (e) => { if (e.target.files.length) handleZipFiles(e.target.files); e.target.value = ""; };
   dirInput.onchange = (e) => { if (e.target.files.length) handleDirectoryFiles(e.target.files); e.target.value = ""; };
 
-  document.getElementById("hdrDemoBtn").onclick = () => {
-    const demos = generateDemoExperiments();
-    state.experiments = demos;
-    state.activeExpId = demos[0].id;
-    state.cmpSelectedIds = new Set(demos.map(d => d.id));
-    state.cmpViewHi = null; state.cmpViewLo = null;
-    renderAll();
-    showToast(t("toastDemoLoaded"));
-  };
   document.getElementById("clearAllBtn").onclick = () => {
     state.experiments = [];
     state.activeExpId = null;
@@ -4562,11 +4575,11 @@ function init() {
     else if (state.activeTab === "compare") renderCompareCanvas();
   });
 
-  // Load initial synthetic demo so app is immediately alive
-  const demos = generateDemoExperiments();
-  state.experiments = demos;
-  state.activeExpId = demos[0].id;
-  state.cmpSelectedIds = new Set(demos.map(d => d.id));
+  // Load initial synthetic example so app is immediately alive
+  const examples = generateExampleExperiments();
+  state.experiments = examples;
+  state.activeExpId = examples[0].id;
+  state.cmpSelectedIds = new Set(examples.map(e => e.id));
   applyI18n();
   renderAll();
 
