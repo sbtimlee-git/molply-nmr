@@ -161,9 +161,9 @@
     text-align: center; box-shadow: 0 20px 50px rgba(15,23,42,0.18);
   }
 
-  /* Experiment list */
+  /* Experiment list (~3 visible items, vertical scroll for more) */
   .exp-filter { display: flex; gap: 4px; margin-bottom: 6px; }
-  .exp-list { display: flex; flex-direction: column; gap: 5px; max-height: 290px; overflow-y: auto; padding-right: 2px; }
+  .exp-list { display: flex; flex-direction: column; gap: 5px; max-height: 204px; overflow-y: auto; padding-right: 4px; }
   .exp-item {
     padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
     cursor: pointer; transition: 0.12s; background: #fff; position: relative;
@@ -367,22 +367,10 @@
   <aside>
     <div>
       <div class="sec-title">
-        <span data-i18n="dataImport">데이터 불러오기</span>
-        <span class="badge badge-slate" id="datasetCountBadge">0</span>
-      </div>
-      <div class="dropzone" id="sidebarDrop">
-        <div class="dropzone-title" data-i18n="dropHere">Bruker .zip 또는 폴더 드롭</div>
-        <div class="dropzone-sub" data-i18n="dropSub">1r / procs / acqus / intrng / peaklist.xml</div>
-        <div class="drop-btns">
-          <button class="btn btn-xs btn-primary" id="sideZipBtn" data-i18n="selectZip">ZIP 선택</button>
-          <button class="btn btn-xs" id="sideDirBtn" data-i18n="selectDir">폴더 선택</button>
-        </div>
-      </div>
-    </div>
-
-    <div>
-      <div class="sec-title">
-        <span data-i18n="expList">실험 목록 (EXPNO)</span>
+        <span style="display:inline-flex;align-items:center;gap:6px;">
+          <span data-i18n="expList">실험 목록 (EXPNO)</span>
+          <span class="badge badge-slate" id="datasetCountBadge">0</span>
+        </span>
         <button class="btn btn-xs" id="clearAllBtn" data-i18n="clearAll">초기화</button>
       </div>
       <div class="exp-filter">
@@ -3189,17 +3177,19 @@ function renderExpList() {
     return;
   }
 
+  const multiDataset = new Set(state.experiments.map(e => e.dataset)).size > 1;
   list.innerHTML = filtered.map(exp => {
     const active = exp.id === state.activeExpId ? "active" : "";
     const nucCls = exp.nucleus === "1H" ? "badge" : "badge badge-violet";
     const extras = [];
     if (exp.topspinIntrng.length) extras.push(`∫${exp.topspinIntrng.length}`);
     if (exp.topspinXmlPeaks.length) extras.push(`📍${exp.topspinXmlPeaks.length}`);
+    const labelPrefix = (multiDataset && exp.dataset !== exp.expno) ? `${escapeHtml(exp.dataset)} · ` : "";
     return `
       <div class="exp-item ${active}" data-exp-id="${exp.id}">
         <button class="exp-del" data-del-exp="${exp.id}" title="Remove">✕</button>
         <div class="exp-top">
-          <div class="exp-name">#${exp.expno} · ${escapeHtml(exp.title)}</div>
+          <div class="exp-name">${labelPrefix}#${exp.expno} · ${escapeHtml(exp.title)}</div>
         </div>
         <div class="exp-meta">
           <span class="${nucCls}">${escapeHtml(exp.nucleus)}</span>
@@ -4014,36 +4004,73 @@ async function collectDroppedEntry(entry, prefix, outFiles, outFidInfo, stats) {
 async function handleDropEvent(ev) {
   ev.preventDefault();
   document.getElementById("dragOverlay").classList.remove("show");
-  document.getElementById("sidebarDrop").classList.remove("dragover");
 
-  const items = ev.dataTransfer?.items;
-  if (items && items.length && items[0].webkitGetAsEntry) {
-    const outFiles = new Map(), outFidInfo = new Map(), stats = { zips: [] };
-    let rootLabel = "Bruker Dataset";
-    for (const item of items) {
-      const entry = item.webkitGetAsEntry();
-      if (!entry) continue;
-      if (entry.isDirectory) rootLabel = entry.name;
-      await collectDroppedEntry(entry, "", outFiles, outFidInfo, stats);
-    }
-    if (outFiles.size > 0) {
-      const exps = buildExperimentsFromFileMap(outFiles, outFidInfo, rootLabel);
-      if (exps.length > 0) {
-        ingestExperiments(exps);
-        showToast(t("toastLoaded", exps.length, stats.zips.length));
-        return;
+  // CRITICAL: Snapshot ALL FileSystemEntry objects and File objects SYNCHRONOUSLY
+  // before any `await`, because browsers clear ev.dataTransfer.items once the drop handler yields!
+  const entries = [];
+  const rawItems = ev.dataTransfer?.items;
+  if (rawItems && rawItems.length) {
+    for (let i = 0; i < rawItems.length; i++) {
+      const item = rawItems[i];
+      if (typeof item.webkitGetAsEntry === "function") {
+        const entry = item.webkitGetAsEntry();
+        if (entry) entries.push(entry);
       }
     }
-    if (stats.zips.length > 0) {
-      await handleZipFiles(stats.zips);
-      return;
+  }
+  const fallbackFiles = Array.from(ev.dataTransfer?.files || []);
+
+  if (entries.length > 0) {
+    const allExps = [];
+    const topZips = [];
+    let skippedNestedZips = 0;
+
+    for (const entry of entries) {
+      if (entry.isDirectory) {
+        const dirFiles = new Map();
+        const dirFidInfo = new Map();
+        const dirStats = { zips: [] };
+        await collectDroppedEntry(entry, "", dirFiles, dirFidInfo, dirStats);
+        skippedNestedZips += dirStats.zips.length;
+        if (dirFiles.size > 0) {
+          const exps = buildExperimentsFromFileMap(dirFiles, dirFidInfo, entry.name);
+          allExps.push(...exps);
+        } else if (dirStats.zips.length > 0) {
+          // Folder containing only .zip archives
+          topZips.push(...dirStats.zips);
+          skippedNestedZips -= dirStats.zips.length;
+        }
+      } else if (entry.isFile && entry.name.toLowerCase().endsWith(".zip")) {
+        const f = await new Promise((res, rej) => entry.file(res, rej));
+        topZips.push(f);
+      }
     }
-    showToast(t("toastNoSpectrum"));
+
+    // Also parse any top-level dropped .zip files alongside dropped folders
+    for (const zFile of topZips) {
+      try {
+        const ab = await zFile.arrayBuffer();
+        const label = zFile.name.replace(/\.zip$/i, "");
+        const { files, fidInfo, skippedZips } = await parseZipArrayBuffer(ab, label);
+        skippedNestedZips += skippedZips;
+        allExps.push(...buildExperimentsFromFileMap(files, fidInfo, label));
+      } catch (err) {
+        console.error(err);
+        showToast(`ZIP Error (${zFile.name}): ${err.message}`);
+      }
+    }
+
+    if (allExps.length > 0) {
+      ingestExperiments(allExps);
+      showToast(t("toastLoaded", allExps.length, skippedNestedZips));
+    } else {
+      showToast(t("toastNoSpectrum"));
+    }
     return;
   }
 
-  if (ev.dataTransfer?.files?.length) {
-    await handleZipFiles(ev.dataTransfer.files);
+  if (fallbackFiles.length > 0) {
+    await handleZipFiles(fallbackFiles);
   }
 }
 
@@ -4134,10 +4161,7 @@ function init() {
   const zipInput = document.getElementById("zipInput");
   const dirInput = document.getElementById("dirInput");
   document.getElementById("hdrZipBtn").onclick = () => zipInput.click();
-  document.getElementById("sideZipBtn").onclick = (e) => { e.stopPropagation(); zipInput.click(); };
   document.getElementById("hdrDirBtn").onclick = () => dirInput.click();
-  document.getElementById("sideDirBtn").onclick = (e) => { e.stopPropagation(); dirInput.click(); };
-  document.getElementById("sidebarDrop").onclick = () => zipInput.click();
   zipInput.onchange = (e) => { if (e.target.files.length) handleZipFiles(e.target.files); e.target.value = ""; };
   dirInput.onchange = (e) => { if (e.target.files.length) handleDirectoryFiles(e.target.files); e.target.value = ""; };
 
