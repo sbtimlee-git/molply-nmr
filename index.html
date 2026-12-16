@@ -6107,26 +6107,31 @@ function analyzeExperimentalVsPredicted(exp, pred, tolPpm, exclSolvent) {
     }
   }
 
-  // Calibrate 1H integral-to-proton scale using clean matched NON-solvent peaks first so residual CHCl3/H2O never distorts scaling
+  // 1H integral-to-proton calibration: robust median log-ratio across clean matched non-solvent multiplets
+  // (immune to single-peak impurities/outliers and solvent excess)
   const predNonExchH = !is13C ? predSigs.filter(s => !s.exchangeable).reduce((a, s) => a + s.integration, 0) : 0;
-  let areaToH = 0;
+  const cleanMatched = [];
+  const allMatched = [];
   if (!is13C) {
-    let cleanPredH = 0, cleanArea = 0;
-    let allMatchedPredH = 0, allMatchedArea = 0;
     for (const [ei, pIndices] of expUsage.entries()) {
       const e = expSigs[ei];
-      const pH = pIndices.reduce((s, pi) => s + predSigs[pi].integration, 0);
-      allMatchedPredH += pH;
-      allMatchedArea += Math.max(0, e.area);
-      if (!e.isSolvent) {
-        cleanPredH += pH;
-        cleanArea += Math.max(0, e.area);
+      const predH = pIndices.reduce((s, pi) => s + predSigs[pi].integration, 0);
+      if (predH > 0 && e.area > 1e-12) {
+        const item = { ei, predH, area: e.area, isSolvent: e.isSolvent, logScale: Math.log(predH / e.area) };
+        allMatched.push(item);
+        if (!e.isSolvent) cleanMatched.push(item);
       }
     }
-    if (cleanPredH > 0 && cleanArea > 1e-12) {
-      areaToH = cleanPredH / cleanArea;
-    } else if (allMatchedPredH > 0 && allMatchedArea > 1e-12) {
-      areaToH = allMatchedPredH / allMatchedArea;
+  }
+
+  let areaToH = 0;
+  if (!is13C) {
+    const refSet = cleanMatched.length > 0 ? cleanMatched : allMatched;
+    if (refSet.length > 0) {
+      const sorted = refSet.map(x => x.logScale).sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      const medLogScale = (sorted.length % 2 === 1) ? sorted[mid] : 0.5 * (sorted[mid - 1] + sorted[mid]);
+      areaToH = Math.exp(medLogScale);
     } else {
       const nonSolvArea = expSigs.filter(s => !s.isSolvent).reduce((a, s) => a + Math.max(0, s.area), 0);
       const anyArea = expSigs.reduce((a, s) => a + Math.max(0, s.area), 0);
@@ -6136,7 +6141,29 @@ function analyzeExperimentalVsPredicted(exp, pred, tolPpm, exclSolvent) {
   }
   expSigs.forEach(s => { s.estH = s.area * areaToH; });
 
-  // Build row assignments
+  // Scale-invariant pairwise integral ratio consistency (1H non-solvent multiplets)
+  const pairMedFoldByEi = new Map(); // ei -> median fold ratio error against all other clean matched peaks
+  let pairwiseScores = [];
+  if (!is13C && cleanMatched.length >= 2) {
+    for (let a = 0; a < cleanMatched.length; a++) {
+      const errs = [];
+      for (let b = 0; b < cleanMatched.length; b++) {
+        if (a === b) continue;
+        const mA = cleanMatched[a], mB = cleanMatched[b];
+        const logRatioErr = Math.abs(Math.log((mA.area / mB.area) / (mA.predH / mB.predH)));
+        errs.push(logRatioErr);
+        if (b > a) {
+          pairwiseScores.push(Math.max(0, 1 - logRatioErr / 0.65));
+        }
+      }
+      errs.sort((x, y) => x - y);
+      const mid = Math.floor(errs.length / 2);
+      const medErr = (errs.length % 2 === 1) ? errs[mid] : 0.5 * (errs[mid - 1] + errs[mid]);
+      pairMedFoldByEi.set(cleanMatched[a].ei, Math.exp(medErr));
+    }
+  }
+
+  // Build row assignments (1H checks BOTH chemical shift AND integral ratio; 13C checks shift only)
   const rows = predSigs.map((p, pi) => {
     const m = matchedPred.get(pi);
     const e = m ? expSigs[m.ei] : null;
@@ -6144,9 +6171,37 @@ function analyzeExperimentalVsPredicted(exp, pred, tolPpm, exclSolvent) {
     const sharedGroup = m ? (expUsage.get(m.ei) || []) : [];
     const sharedPredH = sharedGroup.length > 1 ? sharedGroup.reduce((s, idx) => s + predSigs[idx].integration, 0) : p.integration;
     let status = "missing";
+    let intFoldErr = null;
     if (m) {
-      if (e.isSolvent) status = "solvent";
-      else status = absD <= tolPpm * 0.5 ? "good" : "warn";
+      if (is13C) {
+        if (e.isSolvent) status = "solvent";
+        else status = absD <= tolPpm * 0.55 ? "good" : "warn";
+      } else {
+        const obsH = e.estH;
+        const predH = Math.max(1, sharedPredH);
+        const absDiff = Math.abs(obsH - predH);
+        const scaleFold = obsH > 1e-6 ? Math.max(obsH / predH, predH / obsH) : 99;
+        const pairFold = pairMedFoldByEi.has(m.ei) ? pairMedFoldByEi.get(m.ei) : scaleFold;
+        // Effective fold error uses the stricter of scale-calibrated fold and scale-invariant pairwise fold
+        intFoldErr = Math.max(scaleFold, pairFold);
+
+        if (e.isSolvent) {
+          // Solvent/H2O can add extra area on top of analyte, but cannot yield far LESS than expected protons
+          const ratio = obsH / predH;
+          if (ratio < 0.60) status = "int_bad";
+          else if (ratio < 0.78) status = "int_warn";
+          else status = "solvent";
+        } else {
+          const smallSlackOk = predH <= 1.5 && absDiff <= 0.30 && pairFold <= 1.38;
+          if (!smallSlackOk && intFoldErr > 1.65) {
+            status = "int_bad";
+          } else if (!smallSlackOk && intFoldErr > 1.32) {
+            status = "int_warn";
+          } else {
+            status = absD <= tolPpm * 0.55 ? "good" : "warn";
+          }
+        }
+      }
     } else if (!is13C && p.exchangeable) {
       status = "exch"; // Exchangeable OH/NH often broad/invisible in aprotic or D2O solvents
     }
@@ -6156,6 +6211,7 @@ function analyzeExperimentalVsPredicted(exp, pred, tolPpm, exclSolvent) {
       delta: m ? m.delta : null,
       absDelta: absD,
       status,
+      intFoldErr,
       solventLabel: e?.isSolvent ? e.solventLabel : "",
       sharedCount: sharedGroup.length,
       sharedPredH
@@ -6165,8 +6221,21 @@ function analyzeExperimentalVsPredicted(exp, pred, tolPpm, exclSolvent) {
   // Compute quantitative scores (exclude exchangeable signals from missing penalty if not observed)
   const coreRows = rows.filter(r => !(!is13C && r.pred.exchangeable && !r.exp));
   const matchedCore = coreRows.filter(r => r.exp !== null);
-  const coverage = coreRows.length > 0 ? (matchedCore.length / coreRows.length) : 0;
+  const validMatchedCore = coreRows.filter(r => r.exp !== null && r.status !== "int_bad");
+  const coverage = coreRows.length > 0 ? (validMatchedCore.length / coreRows.length) : 0;
   const solventOverlapCount = matchedCore.filter(r => r.status === "solvent").length;
+  const intBadCount = matchedCore.filter(r => r.status === "int_bad").length;
+  const intWarnCount = matchedCore.filter(r => r.status === "int_warn").length;
+
+  // Weighted effective coverage (penalizes severe integral mismatches & shift/integral warnings)
+  const effCovSum = coreRows.reduce((acc, r) => {
+    if (!r.exp) return acc;
+    if (r.status === "good" || r.status === "solvent") return acc + 1.0;
+    if (r.status === "warn" || r.status === "int_warn") return acc + 0.65;
+    if (r.status === "int_bad") return acc + 0.20;
+    return acc;
+  }, 0);
+  const effectiveCoverage = coreRows.length > 0 ? (effCovSum / coreRows.length) : 0;
 
   const deltas = matchedCore.map(r => r.absDelta);
   const mae = deltas.length > 0 ? (deltas.reduce((a, b) => a + b, 0) / deltas.length) : null;
@@ -6180,36 +6249,48 @@ function analyzeExperimentalVsPredicted(exp, pred, tolPpm, exclSolvent) {
     return true;
   });
 
-  // Integral consistency (1H only): on solvent-overlapped peaks, extra solvent/H2O area is expected so only penalize if obsH is far too small
+  // Integral consistency score (1H only): combines scale-invariant pairwise ratio consistency + solvent shortfall checks
   let intScore = 1.0;
   if (!is13C && matchedCore.length > 0) {
-    let errSum = 0, cnt = 0;
+    const scoreTerms = [...pairwiseScores];
+    // Add solvent-overlapped shortfall checks & single-peak fallback checks
     for (const [ei, pIndices] of expUsage.entries()) {
       const e = expSigs[ei];
       const predH = pIndices.reduce((s, pi) => s + predSigs[pi].integration, 0);
       const obsH = e.estH;
-      if (predH > 0) {
-        if (e.isSolvent) {
-          const shortfall = obsH < predH * 0.75 ? Math.min(1, (predH - obsH) / Math.max(1, predH)) : 0;
-          errSum += shortfall;
-        } else {
-          errSum += Math.min(1, Math.abs(obsH - predH) / Math.max(1, predH));
-        }
-        cnt++;
+      if (predH <= 0) continue;
+      if (e.isSolvent) {
+        const shortfall = obsH < predH * 0.78 ? Math.min(1, (predH - obsH) / predH) : 0;
+        scoreTerms.push(Math.max(0, 1 - shortfall * 1.4));
+      } else if (cleanMatched.length < 2) {
+        const logErr = obsH > 1e-6 ? Math.abs(Math.log(obsH / predH)) : 2.0;
+        scoreTerms.push(Math.max(0, 1 - logErr / 0.65));
       }
     }
-    if (cnt > 0) intScore = Math.max(0, 1 - errSum / cnt);
+    if (scoreTerms.length > 0) {
+      intScore = scoreTerms.reduce((a, b) => a + b, 0) / scoreTerms.length;
+    }
   }
 
   // Overall composite match score (0-100%)
   const shiftScore = mae !== null ? Math.max(0, 1 - mae / (tolPpm * 1.15)) : 0;
-  const extraPenalty = expSigs.length > 0 ? Math.min(0.28, (unexplained.length / Math.max(2, coreRows.length)) * 0.22) : 0;
-  const rawScore = (coverage * 0.52 + shiftScore * 0.33 + intScore * 0.15 - extraPenalty);
+  const totalNonSolvArea = expSigs.filter(e => !e.isSolvent && !e.synthesizedSolvent).reduce((a, e) => a + Math.max(0, e.area), 0);
+  const unexArea = unexplained.reduce((a, e) => a + Math.max(0, e.area), 0);
+  const unexAreaFrac = (!is13C && totalNonSolvArea > 1e-12) ? (unexArea / totalNonSolvArea) : 0;
+  const extraPenalty = expSigs.length > 0
+    ? Math.min(0.36, (unexplained.length / Math.max(2, coreRows.length)) * 0.20 + unexAreaFrac * 0.22)
+    : 0;
+  const rawScore = is13C
+    ? (effectiveCoverage * 0.62 + shiftScore * 0.38 - extraPenalty)
+    : (effectiveCoverage * 0.42 + shiftScore * 0.25 + intScore * 0.33 - extraPenalty);
   const overallPct = Math.round(Math.max(0, Math.min(1, rawScore)) * 100);
 
   let verdict = "bad";
-  if (overallPct >= 78 && coverage >= 0.75) verdict = "good";
-  else if (overallPct >= 50) verdict = "warn";
+  if (overallPct >= 78 && coverage >= 0.75 && (is13C || (intScore >= 0.70 && intBadCount === 0))) {
+    verdict = "good";
+  } else if (overallPct >= 50) {
+    verdict = "warn";
+  }
 
   return {
     nucleus: exp.nucleus,
@@ -6217,10 +6298,13 @@ function analyzeExperimentalVsPredicted(exp, pred, tolPpm, exclSolvent) {
     expSigs,
     unexplained,
     coverage,
-    matchedCount: matchedCore.length,
+    matchedCount: validMatchedCore.length,
+    rawMatchedCount: matchedCore.length,
     totalCoreCount: coreRows.length,
     exchUnmatchedCount: rows.filter(r => r.status === "exch").length,
     solventOverlapCount,
+    intBadCount,
+    intWarnCount,
     mae,
     maxDelta,
     intScore,
@@ -6345,9 +6429,12 @@ function renderMatchTableAndKpis() {
   document.getElementById("kpiScoreSub").textContent = verdictText;
 
   // 2. Coverage KPI
-  covCard.classList.add(res.coverage >= 0.8 ? "good" : (res.coverage >= 0.5 ? "warn" : "bad"));
+  covCard.classList.add(res.coverage >= 0.8 && res.intBadCount === 0 ? "good" : (res.coverage >= 0.5 ? "warn" : "bad"));
   document.getElementById("kpiCovVal").textContent = `${res.matchedCount} / ${res.totalCoreCount} (${Math.round(res.coverage * 100)}%)`;
   const covNotes = [];
+  if (res.intBadCount > 0) {
+    covNotes.push(isKo ? `적분 불일치 ${res.intBadCount}개 제외` : `${res.intBadCount} integral mismatch`);
+  }
   if (res.solventOverlapCount > 0) {
     covNotes.push(isKo ? `용매 겹침 ${res.solventOverlapCount}개 포함` : `${res.solventOverlapCount} solvent-overlapped`);
   }
@@ -6361,9 +6448,10 @@ function renderMatchTableAndKpis() {
   // 3. MAE KPI
   const tol = is13C ? molplyState.tolC13 : molplyState.tolH1;
   if (res.mae !== null) {
-    maeCard.classList.add(res.mae <= tol * 0.45 ? "good" : "warn");
+    const maeOk = res.mae <= tol * 0.45 && (is13C || res.intScore >= 0.70);
+    maeCard.classList.add(maeOk ? "good" : ((!is13C && res.intScore < 0.45) ? "bad" : "warn"));
     document.getElementById("kpiMaeVal").textContent = `${res.mae.toFixed(dec)} ppm`;
-    document.getElementById("kpiMaeSub").textContent = `Max |Δδ|: ${res.maxDelta.toFixed(dec)} ppm` + (!is13C ? ` · Int ${Math.round(res.intScore * 100)}%` : "");
+    document.getElementById("kpiMaeSub").textContent = `Max |Δδ|: ${res.maxDelta.toFixed(dec)} ppm` + (!is13C ? ` · ${isKo ? "적분비" : "Int"} ${Math.round(res.intScore * 100)}%` : "");
   } else {
     maeCard.classList.add("bad");
     document.getElementById("kpiMaeVal").textContent = "—";
@@ -6390,15 +6478,20 @@ function renderMatchTableAndKpis() {
       ? `${p.count}C`
       : `${p.integration}H${r.sharedCount > 1 ? ` (Σ${r.sharedPredH}H)` : ""} / ${r.exp ? r.exp.estH.toFixed(1) + "H" : "—"}`;
     const solvTitle = r.solventLabel ? ` title="${escapeHtml(r.solventLabel)}"` : "";
+    const foldTitle = r.intFoldErr && Number.isFinite(r.intFoldErr) ? ` title="Integral ratio discrepancy: ${r.intFoldErr.toFixed(2)}×"` : "";
     const statusBadge = r.status === "good"
       ? `<span class="badge badge-emerald">${isKo ? "✅ 일치" : "✅ Match"}</span>`
       : r.status === "solvent"
         ? `<span class="badge badge-teal"${solvTitle}>${isKo ? "🫧 용매겹침" : "🫧 Solv. Overlap"}${r.solventLabel ? ` (${escapeHtml(r.solventLabel.split(" ")[0])})` : ""}</span>`
         : r.status === "warn"
           ? `<span class="badge badge-amber">${isKo ? "⚠️ 이동" : "⚠️ Shifted"}</span>`
-          : r.status === "exch"
-            ? `<span class="badge badge-slate">${isKo ? "🟡 교환성" : "🟡 Exch."}</span>`
-            : `<span class="badge badge-rose">${isKo ? "❌ 미검출" : "❌ Missing"}</span>`;
+          : r.status === "int_warn"
+            ? `<span class="badge badge-amber"${foldTitle}>${isKo ? "⚠️ 적분오차" : "⚠️ Int. Dev."}</span>`
+            : r.status === "int_bad"
+              ? `<span class="badge badge-rose"${foldTitle}>${r.exp?.isSolvent ? (isKo ? "❌ 적분부족" : "❌ Int. Low") : (isKo ? "❌ 적분불일치" : "❌ Int. Mismatch")}</span>`
+              : r.status === "exch"
+                ? `<span class="badge badge-slate">${isKo ? "🟡 교환성" : "🟡 Exch."}</span>`
+                : `<span class="badge badge-rose">${isKo ? "❌ 미검출" : "❌ Missing"}</span>`;
     const hl = molplyState.highlightedSignalId === p.id ? "selected" : "";
     return `
       <tr class="${hl}" data-match-sig="${p.id}" style="cursor:pointer;">
@@ -6514,11 +6607,13 @@ function renderMatchCanvas() {
     for (const { r, px } of visRows) {
       const isHl = molplyState.highlightedSignalId === r.pred.id;
       const isSolv = r.status === "solvent";
+      const isBad = r.status === "missing" || r.status === "int_bad";
+      const isWarn = r.status === "warn" || r.status === "int_warn";
       if (r.exp && r.exp.ppm <= viewHi && r.exp.ppm >= viewLo) {
         const ex = ppmToX(r.exp.ppm);
         ctx.strokeStyle = isHl
-          ? (isSolv ? "#0f766e" : "#059669")
-          : (isSolv ? "rgba(13, 148, 136, 0.50)" : "rgba(5, 150, 105, 0.45)");
+          ? (isBad ? "#e11d48" : (isWarn ? "#d97706" : (isSolv ? "#0f766e" : "#059669")))
+          : (isBad ? "rgba(225, 29, 72, 0.50)" : (isWarn ? "rgba(217, 119, 6, 0.50)" : (isSolv ? "rgba(13, 148, 136, 0.50)" : "rgba(5, 150, 105, 0.45)")));
         ctx.lineWidth = isHl ? 2.0 : 1.0;
         ctx.setLineDash([3, 3]);
         ctx.beginPath();
@@ -6537,7 +6632,7 @@ function renderMatchCanvas() {
       }
       labelRowsX[rowIdx] = px;
       const ly = isMirror ? (padT + plotH - 3 - rowIdx * 11) : (padT + 11 + rowIdx * 11);
-      ctx.fillStyle = isHl ? "#0f172a" : (r.status === "missing" ? "#e11d48" : (isSolv ? "#0d9488" : "#047857"));
+      ctx.fillStyle = isHl ? "#0f172a" : (isBad ? "#e11d48" : (isWarn ? "#d97706" : (isSolv ? "#0d9488" : "#047857")));
       ctx.font = isHl ? "700 11px ui-monospace, monospace" : "600 9.5px ui-monospace, monospace";
       ctx.textAlign = "center";
       ctx.fillText(r.pred.label, px, ly);
