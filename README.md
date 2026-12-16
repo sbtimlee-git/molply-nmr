@@ -1,6 +1,6 @@
 # MolPly-NMR
 
-**[Live Web App (GitHub Pages)](https://sbtimlee-git.github.io/molply-nmr/)** · Supports **KR / EN** language toggle · **100% Client-Side Browser Processing** (your NMR data never leaves your computer)
+**[Live Web App (GitHub Pages)](https://sbtimlee-git.github.io/molply-nmr/)** · **[사용자 매뉴얼 (KR PDF)](https://sbtimlee-git.github.io/molply-nmr/docs/MolPly-NMR_Manual_KR.pdf)** · **[User Manual (EN PDF)](https://sbtimlee-git.github.io/molply-nmr/docs/MolPly-NMR_Manual_EN.pdf)** · Supports **KR / EN** language toggle · **100% Client-Side Browser Processing** (your NMR data never leaves your computer)
 
 MolPly-NMR is a zero-dependency, single-file interactive web workbench for visualizing, processing, and analyzing **Bruker TopSpin** 1D NMR datasets (`¹H`, `¹³C`, etc.) directly in the browser — from processed `1r/1i` spectra all the way down to raw time-domain `fid` Fourier Transform (`FID → FFT`).
 
