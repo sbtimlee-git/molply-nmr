@@ -213,7 +213,40 @@
   }
   .chk-row { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; user-select: none; margin-top: 5px; }
 
-  /* Canvas containers */
+  /* Canvas containers & interactive size/font controls */
+  .chart-size-bar {
+    padding: 5px 12px; background: #f8fafc; border-bottom: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; font-size: 11.5px; color: var(--muted);
+  }
+  .chart-size-group {
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .chart-size-group label { font-weight: 600; color: var(--muted); white-space: nowrap; }
+  .chart-size-group input[type="range"] { width: 82px; margin: 0; }
+  .chart-size-val { min-width: 40px; text-align: right; font-size: 11px; color: var(--text); font-weight: 700; }
+  .chart-size-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; }
+  .chart-stage {
+    position: relative; width: 100%; background: #f8fafc; overflow-x: auto;
+  }
+  .chart-resizable {
+    position: relative; width: 100%; margin: 0 auto; background: #fff;
+    transition: box-shadow 0.15s ease;
+  }
+  .chart-resizable.narrowed {
+    border-left: 1px solid var(--border-strong);
+    border-right: 1px solid var(--border-strong);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+  }
+  .chart-resize-edge {
+    position: absolute; left: 0; right: 16px; bottom: 0; height: 7px; cursor: ns-resize; z-index: 6;
+  }
+  .chart-resize-edge:hover { background: rgba(37, 99, 235, 0.14); }
+  .chart-resize-grip {
+    position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; z-index: 7;
+    background: linear-gradient(135deg, transparent 50%, #94a3b8 50%, #94a3b8 62%, transparent 62%, transparent 74%, #94a3b8 74%, #94a3b8 86%, transparent 86%);
+    opacity: 0.72;
+  }
+  .chart-resize-grip:hover { opacity: 1; }
   .overview-wrap { position: relative; width: 100%; height: 52px; background: #f8fafc; border-bottom: 1px solid var(--border); user-select: none; }
   .canvas-wrap { position: relative; width: 100%; height: 430px; background: #fff; user-select: none; }
   .compare-wrap { position: relative; width: 100%; height: 500px; background: #fff; user-select: none; }
@@ -684,11 +717,41 @@
           <button class="btn btn-xs" id="calCloseBtn">✕</button>
         </div>
 
-        <div class="overview-wrap">
-          <canvas id="overviewCanvas"></canvas>
+        <div class="chart-size-bar" data-chart-bar="single">
+          <div class="chart-size-group">
+            <label data-i18n="chartWidthLabel">가로폭</label>
+            <input type="range" data-chart-w="single" min="40" max="100" step="5" value="100" />
+            <span class="mono chart-size-val" data-chart-w-val="single">100%</span>
+          </div>
+          <div class="chart-size-group">
+            <label data-i18n="chartHeightLabel">높이</label>
+            <input type="range" data-chart-h="single" min="240" max="900" step="10" value="430" />
+            <span class="mono chart-size-val" data-chart-h-val="single">430px</span>
+          </div>
+          <div class="chart-size-group">
+            <label data-i18n="chartFontLabel">글씨</label>
+            <button class="btn btn-xs mono" type="button" data-chart-f-dec="single" title="Decrease font">−</button>
+            <input type="range" data-chart-f="single" min="8" max="24" step="1" value="11" />
+            <button class="btn btn-xs mono" type="button" data-chart-f-inc="single" title="Increase font">+</button>
+            <span class="mono chart-size-val" data-chart-f-val="single">11px</span>
+          </div>
+          <div class="chart-size-actions">
+            <button class="btn btn-xs" type="button" data-chart-sync="single" data-i18n="chartSyncAll">전체 탭 적용</button>
+            <button class="btn btn-xs" type="button" data-chart-reset="single" data-i18n="chartResetSize">초기화</button>
+          </div>
         </div>
-        <div class="canvas-wrap">
-          <canvas id="mainCanvas"></canvas>
+
+        <div class="chart-stage" data-chart-stage="single">
+          <div class="chart-resizable" data-chart-box="single">
+            <div class="overview-wrap">
+              <canvas id="overviewCanvas"></canvas>
+            </div>
+            <div class="canvas-wrap" data-chart-wrap="single">
+              <canvas id="mainCanvas"></canvas>
+            </div>
+            <div class="chart-resize-edge" data-resize-edge="single" title="Drag to resize height"></div>
+            <div class="chart-resize-grip" data-resize-grip="single" title="Drag to resize width &amp; height"></div>
+          </div>
         </div>
 
         <div class="status-bar">
@@ -848,8 +911,37 @@
           </div>
         </div>
         <div class="align-bar" id="cmpAlignBar"></div>
-        <div class="compare-wrap">
-          <canvas id="compareCanvas"></canvas>
+        <div class="chart-size-bar" data-chart-bar="compare">
+          <div class="chart-size-group">
+            <label data-i18n="chartWidthLabel">가로폭</label>
+            <input type="range" data-chart-w="compare" min="40" max="100" step="5" value="100" />
+            <span class="mono chart-size-val" data-chart-w-val="compare">100%</span>
+          </div>
+          <div class="chart-size-group">
+            <label data-i18n="chartHeightLabel">높이</label>
+            <input type="range" data-chart-h="compare" min="240" max="900" step="10" value="500" />
+            <span class="mono chart-size-val" data-chart-h-val="compare">500px</span>
+          </div>
+          <div class="chart-size-group">
+            <label data-i18n="chartFontLabel">글씨</label>
+            <button class="btn btn-xs mono" type="button" data-chart-f-dec="compare" title="Decrease font">−</button>
+            <input type="range" data-chart-f="compare" min="8" max="24" step="1" value="11" />
+            <button class="btn btn-xs mono" type="button" data-chart-f-inc="compare" title="Increase font">+</button>
+            <span class="mono chart-size-val" data-chart-f-val="compare">11px</span>
+          </div>
+          <div class="chart-size-actions">
+            <button class="btn btn-xs" type="button" data-chart-sync="compare" data-i18n="chartSyncAll">전체 탭 적용</button>
+            <button class="btn btn-xs" type="button" data-chart-reset="compare" data-i18n="chartResetSize">초기화</button>
+          </div>
+        </div>
+        <div class="chart-stage" data-chart-stage="compare">
+          <div class="chart-resizable" data-chart-box="compare">
+            <div class="compare-wrap" data-chart-wrap="compare">
+              <canvas id="compareCanvas"></canvas>
+            </div>
+            <div class="chart-resize-edge" data-resize-edge="compare" title="Drag to resize height"></div>
+            <div class="chart-resize-grip" data-resize-grip="compare" title="Drag to resize width &amp; height"></div>
+          </div>
         </div>
         <div class="status-bar">
           <div class="mono" id="cmpCursorInfo">δ — ppm</div>
@@ -972,8 +1064,38 @@
           </div>
         </div>
 
-        <div class="match-wrap">
-          <canvas id="matchCanvas"></canvas>
+        <div class="chart-size-bar" data-chart-bar="structure">
+          <div class="chart-size-group">
+            <label data-i18n="chartWidthLabel">가로폭</label>
+            <input type="range" data-chart-w="structure" min="40" max="100" step="5" value="100" />
+            <span class="mono chart-size-val" data-chart-w-val="structure">100%</span>
+          </div>
+          <div class="chart-size-group">
+            <label data-i18n="chartHeightLabel">높이</label>
+            <input type="range" data-chart-h="structure" min="240" max="900" step="10" value="410" />
+            <span class="mono chart-size-val" data-chart-h-val="structure">410px</span>
+          </div>
+          <div class="chart-size-group">
+            <label data-i18n="chartFontLabel">글씨</label>
+            <button class="btn btn-xs mono" type="button" data-chart-f-dec="structure" title="Decrease font">−</button>
+            <input type="range" data-chart-f="structure" min="8" max="24" step="1" value="11" />
+            <button class="btn btn-xs mono" type="button" data-chart-f-inc="structure" title="Increase font">+</button>
+            <span class="mono chart-size-val" data-chart-f-val="structure">11px</span>
+          </div>
+          <div class="chart-size-actions">
+            <button class="btn btn-xs" type="button" data-chart-sync="structure" data-i18n="chartSyncAll">전체 탭 적용</button>
+            <button class="btn btn-xs" type="button" data-chart-reset="structure" data-i18n="chartResetSize">초기화</button>
+          </div>
+        </div>
+
+        <div class="chart-stage" data-chart-stage="structure">
+          <div class="chart-resizable" data-chart-box="structure">
+            <div class="match-wrap" data-chart-wrap="structure">
+              <canvas id="matchCanvas"></canvas>
+            </div>
+            <div class="chart-resize-edge" data-resize-edge="structure" title="Drag to resize height"></div>
+            <div class="chart-resize-grip" data-resize-grip="structure" title="Drag to resize width &amp; height"></div>
+          </div>
         </div>
 
         <div class="status-bar">
@@ -1182,7 +1304,13 @@ const I18N = {
     thDelta: "오차 Δδ",
     thPredExpInt: "예측 / 실측 적분",
     thStatus: "판정",
-    toastMatchCopied: "구조-NMR 비교 분석 요약이 클립보드에 복사되었습니다."
+    toastMatchCopied: "구조-NMR 비교 분석 요약이 클립보드에 복사되었습니다.",
+    chartWidthLabel: "가로폭",
+    chartHeightLabel: "높이",
+    chartFontLabel: "글씨",
+    chartSyncAll: "전체 탭 적용",
+    chartResetSize: "초기화",
+    toastChartSyncAll: (w, h, f) => `모든 스펙트럼 탭에 적용됨 (가로 ${w}% · 높이 ${h}px · 글씨 ${f}px)`
   },
   en: {
     dropOverlayTitle: "Drop Bruker NMR ZIP or Folder Here",
@@ -1335,7 +1463,13 @@ const I18N = {
     thDelta: "Δδ (ppm)",
     thPredExpInt: "Pred / Exp Int",
     thStatus: "Status",
-    toastMatchCopied: "Structure-NMR match summary copied to clipboard."
+    toastMatchCopied: "Structure-NMR match summary copied to clipboard.",
+    chartWidthLabel: "Width",
+    chartHeightLabel: "Height",
+    chartFontLabel: "Font",
+    chartSyncAll: "Apply All Tabs",
+    chartResetSize: "Reset",
+    toastChartSyncAll: (w, h, f) => `Applied to all spectrum tabs (W ${w}% · H ${h}px · Font ${f}px)`
   }
 };
 
@@ -2722,8 +2856,214 @@ const state = {
   cmpViewHi: null,
   cmpViewLo: null,
   cmpDrag: null,
-  cmpHoverPpm: null
+  cmpHoverPpm: null,
+  // Per-tab spectrum canvas size & font size settings
+  chartView: {
+    single:    { widthPct: 100, heightPx: 430, fontPx: 11 },
+    structure: { widthPct: 100, heightPx: 410, fontPx: 11 },
+    compare:   { widthPct: 100, heightPx: 500, fontPx: 11 }
+  }
 };
+
+const CHART_VIEW_DEFAULTS = {
+  single:    { widthPct: 100, heightPx: 430, fontPx: 11 },
+  structure: { widthPct: 100, heightPx: 410, fontPx: 11 },
+  compare:   { widthPct: 100, heightPx: 500, fontPx: 11 }
+};
+
+function clampChartView(target, cfg) {
+  const def = CHART_VIEW_DEFAULTS[target] || CHART_VIEW_DEFAULTS.single;
+  const w = Math.max(40, Math.min(100, Math.round((Number(cfg?.widthPct) || def.widthPct))));
+  const h = Math.max(240, Math.min(900, Math.round((Number(cfg?.heightPx) || def.heightPx))));
+  const f = Math.max(8, Math.min(24, Math.round((Number(cfg?.fontPx) || def.fontPx))));
+  return { widthPct: w, heightPx: h, fontPx: f };
+}
+
+function loadSavedChartViews() {
+  try {
+    const raw = localStorage.getItem("molply_nmr_chart_view_v1");
+    if (!raw) return;
+    const obj = JSON.parse(raw);
+    for (const k of ["single", "structure", "compare"]) {
+      if (obj && obj[k]) state.chartView[k] = clampChartView(k, obj[k]);
+    }
+  } catch {}
+}
+
+function saveChartViews() {
+  try {
+    localStorage.setItem("molply_nmr_chart_view_v1", JSON.stringify(state.chartView));
+  } catch {}
+}
+
+function getChartView(target) {
+  return state.chartView[target] || CHART_VIEW_DEFAULTS.single;
+}
+
+function getMainPad(fontPx = getChartView("single").fontPx) {
+  return {
+    l: Math.round(Math.max(54, 14 + fontPx * 3.8)),
+    r: Math.round(Math.max(18, 8 + fontPx * 1.0)),
+    t: Math.round(Math.max(28, 6 + fontPx * 2.2)),
+    b: Math.round(Math.max(46, 12 + fontPx * 3.1))
+  };
+}
+
+function getComparePad(fontPx = getChartView("compare").fontPx, canvasW = 900) {
+  const rawR = Math.round(Math.max(140, 28 + fontPx * 10.6));
+  const maxR = Math.max(110, Math.round(canvasW * 0.36));
+  return {
+    l: Math.round(Math.max(54, 14 + fontPx * 3.6)),
+    r: Math.min(rawR, maxR),
+    t: Math.round(Math.max(24, 6 + fontPx * 1.7)),
+    b: Math.round(Math.max(42, 10 + fontPx * 3.0))
+  };
+}
+
+function getMatchPad(fontPx = getChartView("structure").fontPx) {
+  return {
+    l: Math.round(Math.max(54, 14 + fontPx * 3.6)),
+    r: Math.round(Math.max(18, 8 + fontPx * 1.0)),
+    t: Math.round(Math.max(26, 6 + fontPx * 1.9)),
+    b: Math.round(Math.max(40, 10 + fontPx * 2.9))
+  };
+}
+
+function truncateCanvasText(ctx, text, maxW) {
+  if (maxW <= 12 || !text) return "";
+  if (ctx.measureText(text).width <= maxW) return text;
+  let lo = 0, hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (ctx.measureText(text.slice(0, mid) + "…").width <= maxW) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo > 0 ? text.slice(0, lo) + "…" : "…";
+}
+
+function renderTargetCanvas(target) {
+  if (target === "single") renderMainSpectrum();
+  else if (target === "compare") renderCompareCanvas();
+  else if (target === "structure") renderMatchCanvas();
+}
+
+function applyChartViewToDom(target, rerender = true) {
+  const cfg = clampChartView(target, state.chartView[target]);
+  state.chartView[target] = cfg;
+  const box = document.querySelector(`[data-chart-box="${target}"]`);
+  const wrap = document.querySelector(`[data-chart-wrap="${target}"]`);
+  if (box) {
+    box.style.width = `${cfg.widthPct}%`;
+    box.classList.toggle("narrowed", cfg.widthPct < 100);
+  }
+  if (wrap) {
+    wrap.style.height = `${cfg.heightPx}px`;
+  }
+  const wIn = document.querySelector(`[data-chart-w="${target}"]`);
+  const hIn = document.querySelector(`[data-chart-h="${target}"]`);
+  const fIn = document.querySelector(`[data-chart-f="${target}"]`);
+  const wVal = document.querySelector(`[data-chart-w-val="${target}"]`);
+  const hVal = document.querySelector(`[data-chart-h-val="${target}"]`);
+  const fVal = document.querySelector(`[data-chart-f-val="${target}"]`);
+  if (wIn) wIn.value = String(cfg.widthPct);
+  if (hIn) hIn.value = String(cfg.heightPx);
+  if (fIn) fIn.value = String(cfg.fontPx);
+  if (wVal) wVal.textContent = `${cfg.widthPct}%`;
+  if (hVal) hVal.textContent = `${cfg.heightPx}px`;
+  if (fVal) fVal.textContent = `${cfg.fontPx}px`;
+  if (rerender && state.activeTab === target) {
+    renderTargetCanvas(target);
+  }
+}
+
+function initChartViewControls() {
+  loadSavedChartViews();
+  const targets = ["single", "structure", "compare"];
+  for (const target of targets) {
+    applyChartViewToDom(target, false);
+
+    const wIn = document.querySelector(`[data-chart-w="${target}"]`);
+    const hIn = document.querySelector(`[data-chart-h="${target}"]`);
+    const fIn = document.querySelector(`[data-chart-f="${target}"]`);
+    const fDec = document.querySelector(`[data-chart-f-dec="${target}"]`);
+    const fInc = document.querySelector(`[data-chart-f-inc="${target}"]`);
+    const syncBtn = document.querySelector(`[data-chart-sync="${target}"]`);
+    const resetBtn = document.querySelector(`[data-chart-reset="${target}"]`);
+
+    if (wIn) wIn.addEventListener("input", () => {
+      state.chartView[target].widthPct = Number(wIn.value);
+      applyChartViewToDom(target, true);
+      saveChartViews();
+    });
+    if (hIn) hIn.addEventListener("input", () => {
+      state.chartView[target].heightPx = Number(hIn.value);
+      applyChartViewToDom(target, true);
+      saveChartViews();
+    });
+    if (fIn) fIn.addEventListener("input", () => {
+      state.chartView[target].fontPx = Number(fIn.value);
+      applyChartViewToDom(target, true);
+      saveChartViews();
+    });
+    if (fDec) fDec.addEventListener("click", () => {
+      state.chartView[target].fontPx = Math.max(8, state.chartView[target].fontPx - 1);
+      applyChartViewToDom(target, true);
+      saveChartViews();
+    });
+    if (fInc) fInc.addEventListener("click", () => {
+      state.chartView[target].fontPx = Math.min(24, state.chartView[target].fontPx + 1);
+      applyChartViewToDom(target, true);
+      saveChartViews();
+    });
+    if (syncBtn) syncBtn.addEventListener("click", () => {
+      const cur = state.chartView[target];
+      for (const k of targets) {
+        state.chartView[k] = { widthPct: cur.widthPct, heightPx: cur.heightPx, fontPx: cur.fontPx };
+        applyChartViewToDom(k, k === state.activeTab);
+      }
+      saveChartViews();
+      showToast(t("toastChartSyncAll", cur.widthPct, cur.heightPx, cur.fontPx));
+    });
+    if (resetBtn) resetBtn.addEventListener("click", () => {
+      state.chartView[target] = { ...CHART_VIEW_DEFAULTS[target] };
+      applyChartViewToDom(target, true);
+      saveChartViews();
+    });
+
+    // Interactive bottom-edge (height) and corner-grip (width + height) drag resizing
+    const startResize = (mode, ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const stage = document.querySelector(`[data-chart-stage="${target}"]`);
+      const stageW = Math.max(300, stage ? stage.getBoundingClientRect().width : 900);
+      const startX = ev.clientX, startY = ev.clientY;
+      const startW = state.chartView[target].widthPct;
+      const startH = state.chartView[target].heightPx;
+      const onMove = (mv) => {
+        const dy = mv.clientY - startY;
+        state.chartView[target].heightPx = Math.max(240, Math.min(900, Math.round((startH + dy) / 5) * 5));
+        if (mode === "both") {
+          // Since box is centered, dragging right edge by dx changes total width by 2*dx
+          const dx = mv.clientX - startX;
+          const deltaPct = (dx * 2 / stageW) * 100;
+          state.chartView[target].widthPct = Math.max(40, Math.min(100, Math.round(startW + deltaPct)));
+        }
+        applyChartViewToDom(target, true);
+      };
+      const onUp = () => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        saveChartViews();
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    };
+    const edge = document.querySelector(`[data-resize-edge="${target}"]`);
+    const grip = document.querySelector(`[data-resize-grip="${target}"]`);
+    if (edge) edge.addEventListener("mousedown", (ev) => startResize("height", ev));
+    if (grip) grip.addEventListener("mousedown", (ev) => startResize("both", ev));
+  }
+}
 
 function getActiveExp() {
   return state.experiments.find(e => e.id === state.activeExpId) || null;
@@ -2863,8 +3203,11 @@ function renderOverview() {
   const exp = getActiveExp();
   if (!exp) return;
 
-  const padL = 54, padR = 18;
-  const plotW = w - padL - padR;
+  const fontPx = getChartView("single").fontPx;
+  const fs = fontPx / 11;
+  const pad = getMainPad(fontPx);
+  const padL = pad.l, padR = pad.r;
+  const plotW = Math.max(40, w - padL - padR);
   const fHi = ppmHi(exp), fLo = ppmLo(exp);
   const baseY = h - 8;
   const topY = 6;
@@ -2890,23 +3233,25 @@ function renderOverview() {
   ctx.strokeRect(x1, 2, Math.max(3, x2 - x1), h - 4);
 
   // Edge labels
+  const ovFont = Math.min(16, Math.round(10 * fs));
   ctx.fillStyle = "#64748b";
-  ctx.font = "10px ui-monospace, monospace";
+  ctx.font = `${ovFont}px ui-monospace, monospace`;
   ctx.textAlign = "right";
-  ctx.fillText(fHi.toFixed(0), padL - 6, h / 2 + 3);
+  ctx.fillText(fHi.toFixed(0), padL - 6, h / 2 + Math.round(ovFont * 0.35));
   ctx.textAlign = "left";
-  ctx.fillText(fLo.toFixed(0), padL + plotW + 3, h / 2 + 3);
+  ctx.fillText(fLo.toFixed(0), padL + plotW + 3, h / 2 + Math.round(ovFont * 0.35));
 }
-
-const MAIN_PAD = { l: 54, r: 18, t: 28, b: 46 };
 
 function renderFidPreview(ctx, w, h, exp) {
   const decoded = decodeFidComplex(exp);
-  const padL = MAIN_PAD.l, padR = MAIN_PAD.r, padT = MAIN_PAD.t, padB = MAIN_PAD.b;
-  const plotW = w - padL - padR, plotH = h - padT - padB;
+  const fontPx = getChartView("single").fontPx;
+  const fs = fontPx / 11;
+  const pad = getMainPad(fontPx);
+  const padL = pad.l, padR = pad.r, padT = pad.t, padB = pad.b;
+  const plotW = Math.max(40, w - padL - padR), plotH = Math.max(40, h - padT - padB);
   if (!decoded) {
     ctx.fillStyle = "#64748b";
-    ctx.font = "13px sans-serif";
+    ctx.font = `${Math.round(13 * fs)}px sans-serif`;
     ctx.textAlign = "center";
     ctx.fillText("No raw FID file available for this experiment.", w / 2, h / 2);
     return;
@@ -2957,26 +3302,27 @@ function renderFidPreview(ctx, w, h, exp) {
     ctx.beginPath(); ctx.moveTo(gx, padT); ctx.lineTo(gx, padT + plotH); ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = "#e11d48";
-    ctx.font = "600 10px ui-monospace, monospace";
+    ctx.font = `600 ${Math.round(10 * fs)}px ui-monospace, monospace`;
     ctx.textAlign = "left";
-    ctx.fillText(`GRPDLY=${grpdly.toFixed(1)} pts`, gx + 4, padT + 12);
+    ctx.fillText(`GRPDLY=${grpdly.toFixed(1)} pts`, gx + 4, padT + Math.round(12 * fs));
   }
 
   ctx.strokeStyle = "#cbd5e1";
   ctx.strokeRect(padL, padT, plotW, plotH);
-  const ticks = niceTicks(0, aqSec, 8);
+  const ticks = niceTicks(0, aqSec, Math.max(4, Math.floor(plotW / Math.max(65, 85 * fs))));
   ctx.fillStyle = "#334155";
-  ctx.font = "11px ui-monospace, monospace";
+  ctx.font = `${Math.round(11 * fs)}px ui-monospace, monospace`;
   ctx.textAlign = "center";
+  const tickY = padT + plotH + Math.round(6 + 11 * fs);
   for (const tk of ticks) {
     const x = padL + (tk / aqSec) * plotW;
     if (x < padL || x > padL + plotW) continue;
     ctx.beginPath(); ctx.moveTo(x, padT + plotH); ctx.lineTo(x, padT + plotH + 5); ctx.stroke();
-    ctx.fillText(tk.toFixed(2), x, padT + plotH + 17);
+    ctx.fillText(tk.toFixed(2), x, tickY);
   }
   ctx.fillStyle = "#475569";
-  ctx.font = "700 11px sans-serif";
-  ctx.fillText(`Time-Domain Raw FID (s) · TD=${nComplex * 2} (${exp.acqus.DTYPA === "2" ? "float64" : "int32"}) · Re (blue) / Im (teal)`, padL + plotW / 2, h - 7);
+  ctx.font = `700 ${Math.round(11 * fs)}px sans-serif`;
+  ctx.fillText(`Time-Domain Raw FID (s) · TD=${nComplex * 2} (${exp.acqus.DTYPA === "2" ? "float64" : "int32"}) · Re (blue) / Im (teal)`, padL + plotW / 2, h - Math.max(5, Math.round(6 * fs)));
 }
 
 function renderMainSpectrum() {
@@ -2984,10 +3330,13 @@ function renderMainSpectrum() {
   const { ctx, w, h } = setupHiDpiCanvas(canvas);
   ctx.clearRect(0, 0, w, h);
 
+  const fontPx = getChartView("single").fontPx;
+  const fs = fontPx / 11;
+
   const exp = getActiveExp();
   if (!exp) {
     ctx.fillStyle = "#64748b";
-    ctx.font = "13px sans-serif";
+    ctx.font = `${Math.round(13 * fs)}px sans-serif`;
     ctx.textAlign = "center";
     ctx.fillText(t("noExp"), w / 2, h / 2);
     return;
@@ -3000,14 +3349,50 @@ function renderMainSpectrum() {
     return;
   }
 
-  const padL = MAIN_PAD.l, padR = MAIN_PAD.r, padT = MAIN_PAD.t, padB = MAIN_PAD.b;
-  const plotW = w - padL - padR;
-  const plotH = h - padT - padB;
-  const baseY = padT + plotH * 0.88; // Leave room below baseline for negative lobes & integral labels
-  const usableH = baseY - padT;
-
+  const pad = getMainPad(fontPx);
+  const padL = pad.l, padR = pad.r, padT = pad.t, padB = pad.b;
+  const plotW = Math.max(40, w - padL - padR);
+  const plotH = Math.max(60, h - padT - padB);
   const spanPpm = exp.viewHi - exp.viewLo;
   const ppmToX = (p) => padL + ((exp.viewHi - p) / spanPpm) * plotW;
+
+  // Pre-compute 2-row non-overlapping layout for visible integral values so large fonts never collide
+  const intFont = +(10.5 * fs).toFixed(1);
+  const intLayouts = [];
+  let maxIntRow = 0;
+  if (state.showIntegrals && exp.integrals.length > 0) {
+    const visibleInts = exp.integrals
+      .filter(it => it.lo <= exp.viewHi && it.hi >= exp.viewLo)
+      .sort((a, b) => (b.hi + b.lo) - (a.hi + a.lo));
+    ctx.font = `700 ${intFont}px ui-monospace, monospace`;
+    const intRowRightX = [-1e9, -1e9];
+    for (const it of visibleInts) {
+      const x1 = Math.max(padL, ppmToX(it.hi));
+      const x2 = Math.min(padL + plotW, ppmToX(it.lo));
+      const midX = 0.5 * (x1 + x2);
+      const label = it.value.toFixed(2);
+      const halfW = ctx.measureText(label).width / 2 + 4;
+      let row = 0;
+      if (midX - halfW < intRowRightX[0]) {
+        row = 1;
+        if (midX - halfW < intRowRightX[1]) {
+          row = intRowRightX[0] <= intRowRightX[1] ? 0 : 1;
+        }
+      }
+      intRowRightX[row] = Math.max(intRowRightX[row], midX + halfW);
+      if (row > maxIntRow) maxIntRow = row;
+      intLayouts.push({ it, x1, x2, midX, label, row });
+    }
+  }
+
+  const bottomReserve = maxIntRow > 0
+    ? Math.min(plotH * 0.34, Math.max(plotH * 0.14, Math.round(14 + intFont * 2.45)))
+    : Math.min(plotH * 0.30, Math.max(plotH * 0.12, Math.round(10 + fontPx * 1.45)));
+  const topHeadroom = state.showPeaks
+    ? Math.min(plotH * 0.16, Math.round(12 + fontPx * 1.15))
+    : Math.min(plotH * 0.06, 10);
+  const baseY = padT + plotH - bottomReserve; // Leave room below baseline for negative lobes & integral labels
+  const usableH = Math.max(24, baseY - padT - topHeadroom);
 
   // Compute Y scaling
   const visMax = getVisibleMaxY(exp, exp.viewHi, exp.viewLo);
@@ -3018,7 +3403,7 @@ function renderMainSpectrum() {
   };
 
   // 1. Grid lines & X ticks
-  const ticks = niceTicks(exp.viewLo, exp.viewHi, Math.max(6, Math.floor(plotW / 85)));
+  const ticks = niceTicks(exp.viewLo, exp.viewHi, Math.max(4, Math.floor(plotW / Math.max(65, 85 * fs))));
   ctx.save();
   if (state.showGrid) {
     ctx.strokeStyle = "#f1f5f9";
@@ -3035,7 +3420,8 @@ function renderMainSpectrum() {
     .filter(m => m.ppm <= exp.viewHi && m.ppm >= exp.viewLo)
     .sort((a, b) => b.ppm - a.ppm);
   const rowLastX = [-1e9, -1e9];
-  ctx.font = "600 10px -apple-system, sans-serif";
+  const solvFont = Math.round(10 * fs);
+  ctx.font = `600 ${solvFont}px -apple-system, sans-serif`;
   for (const m of markers) {
     const x = ppmToX(m.ppm);
     const labelW = ctx.measureText(m.name).width;
@@ -3051,7 +3437,7 @@ function renderMainSpectrum() {
     if (x - halfW < rowLastX[0]) row = 1;
     if (row === 1 && x - halfW < rowLastX[1]) continue; // Skip if both rows occupied
     rowLastX[row] = x + halfW;
-    ctx.fillText(m.name, x, row === 0 ? padT - 6 : padT - 17);
+    ctx.fillText(m.name, x, row === 0 ? padT - Math.round(5 * fs) : padT - Math.round(5 * fs + solvFont + 2));
   }
 
   // 2. Integral shaded bands (behind spectrum)
@@ -3080,9 +3466,9 @@ function renderMainSpectrum() {
     ctx.beginPath(); ctx.moveTo(padL, thrY); ctx.lineTo(padL + plotW, thrY); ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = "#e11d48";
-    ctx.font = "600 10px ui-monospace, monospace";
+    ctx.font = `600 ${Math.round(10 * fs)}px ui-monospace, monospace`;
     ctx.textAlign = "left";
-    ctx.fillText(`Thresh ${state.peakThreshPct.toFixed(1)}%`, padL + 4, thrY - 3);
+    ctx.fillText(`Thresh ${state.peakThreshPct.toFixed(1)}%`, padL + 4, thrY - Math.round(3 * fs));
   }
 
   // 4. Clip & Draw Spectrum Trace
@@ -3113,13 +3499,12 @@ function renderMainSpectrum() {
   }
   ctx.restore();
 
-  // 5. Integral stepped curves & bottom brackets/values
-  if (state.showIntegrals && exp.integrals.length > 0) {
-    const visibleInts = exp.integrals.filter(it => it.lo <= exp.viewHi && it.hi >= exp.viewLo);
-    const maxVisArea = Math.max(1e-12, ...visibleInts.map(it => Math.abs(it.rawArea)));
+  // 5. Integral stepped curves & bottom brackets/values (2-row staggered when close)
+  if (intLayouts.length > 0) {
+    const maxVisArea = Math.max(1e-12, ...intLayouts.map(l => Math.abs(l.it.rawArea)));
     const curveMaxH = usableH * 0.28;
 
-    for (const it of visibleInts) {
+    for (const { it, x1, x2, midX, label, row } of intLayouts) {
       const iStart = ppmToIndex(exp, it.hi);
       const iEnd = ppmToIndex(exp, it.lo);
       const a = Math.min(iStart, iEnd), b = Math.max(iStart, iEnd);
@@ -3147,9 +3532,6 @@ function renderMainSpectrum() {
       ctx.restore();
 
       // Bracket + numeric value below baseline
-      const x1 = Math.max(padL, ppmToX(it.hi));
-      const x2 = Math.min(padL + plotW, ppmToX(it.lo));
-      const midX = 0.5 * (x1 + x2);
       const brY = baseY + 6;
       ctx.strokeStyle = "#059669";
       ctx.lineWidth = 1.3;
@@ -3157,10 +3539,23 @@ function renderMainSpectrum() {
       ctx.moveTo(x1, brY - 3); ctx.lineTo(x1, brY); ctx.lineTo(x2, brY); ctx.lineTo(x2, brY - 3);
       ctx.stroke();
 
+      const labelY = row === 0
+        ? Math.min(padT + plotH - 3, brY + Math.round(intFont * 1.08))
+        : Math.min(padT + plotH - 3, brY + Math.round(intFont * 2.18));
+      if (row > 0 && labelY - intFont > brY + 1) {
+        ctx.strokeStyle = "rgba(5, 150, 105, 0.45)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 2]);
+        ctx.beginPath();
+        ctx.moveTo(midX, brY);
+        ctx.lineTo(midX, labelY - intFont + 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       ctx.fillStyle = "#047857";
-      ctx.font = "700 10.5px ui-monospace, monospace";
+      ctx.font = `700 ${intFont}px ui-monospace, monospace`;
       ctx.textAlign = "center";
-      ctx.fillText(it.value.toFixed(2), midX, brY + 12);
+      ctx.fillText(label, midX, labelY);
     }
   }
 
@@ -3172,28 +3567,34 @@ function renderMainSpectrum() {
 
     const placedXs = [];
     const dec = exp.nucleus === "13C" ? 2 : 3;
-    ctx.font = "600 10px ui-monospace, monospace";
+    const pkFont = Math.round(10 * fs);
+    const labelMinY = padT + pkFont + 2;
+    const tickLen = Math.max(4, Math.round(7 * fs));
+    ctx.font = `600 ${pkFont}px ui-monospace, monospace`;
     ctx.textAlign = "center";
 
     for (const pk of visPeaks) {
       const x = ppmToX(pk.ppm);
-      const yPeak = Math.max(padT + 14, mapY(pk.intensity));
+      const yPeak = Math.max(labelMinY + tickLen + 4, mapY(pk.intensity));
+      const tickTop = Math.max(labelMinY + 2, yPeak - tickLen - 2);
+      const tickBot = Math.max(tickTop + 2, yPeak - 2);
+      const labelY = Math.max(labelMinY, tickTop - 2);
       const isSel = exp.selectedPeakIds.has(pk.id);
 
       // Small tick above peak
       ctx.strokeStyle = isSel ? "#2563eb" : "#e11d48";
       ctx.lineWidth = isSel ? 1.8 : 1.0;
       ctx.beginPath();
-      ctx.moveTo(x, yPeak - 3);
-      ctx.lineTo(x, Math.max(padT + 8, yPeak - 11));
+      ctx.moveTo(x, tickBot);
+      ctx.lineTo(x, tickTop);
       ctx.stroke();
 
       // Place text label only if no horizontal collision (prioritizing taller/selected peaks)
-      const minGap = 40;
+      const minGap = Math.round(40 * fs);
       if (isSel || placedXs.every(px => Math.abs(px - x) >= minGap)) {
         placedXs.push(x);
         ctx.fillStyle = isSel ? "#1d4ed8" : "#be123c";
-        ctx.fillText(pk.ppm.toFixed(dec), x, Math.max(padT + 6, yPeak - 13));
+        ctx.fillText(pk.ppm.toFixed(dec), x, labelY);
       }
     }
   }
@@ -3234,8 +3635,9 @@ function renderMainSpectrum() {
   // X-axis ticks & labels (ppm)
   const tickDec = spanPpm < 0.5 ? 3 : (spanPpm < 4 ? 2 : (spanPpm < 25 ? 1 : 0));
   ctx.fillStyle = "#334155";
-  ctx.font = "11px ui-monospace, monospace";
+  ctx.font = `${Math.round(11 * fs)}px ui-monospace, monospace`;
   ctx.textAlign = "center";
+  const tickLabelY = padT + plotH + Math.round(6 + 11 * fs);
   for (const tk of ticks) {
     const x = ppmToX(tk);
     if (x < padL + 2 || x > padL + plotW - 2) continue;
@@ -3244,21 +3646,22 @@ function renderMainSpectrum() {
     ctx.lineTo(x, padT + plotH + 5);
     ctx.strokeStyle = "#94a3b8";
     ctx.stroke();
-    ctx.fillText(tk.toFixed(tickDec), x, padT + plotH + 17);
+    ctx.fillText(tk.toFixed(tickDec), x, tickLabelY);
   }
 
   // Axis Title
   ctx.fillStyle = "#475569";
-  ctx.font = "700 11px -apple-system, sans-serif";
+  ctx.font = `700 ${Math.round(11 * fs)}px -apple-system, sans-serif`;
   ctx.textAlign = "center";
-  ctx.fillText("Chemical Shift δ (ppm)", padL + plotW / 2, h - 7);
+  ctx.fillText("Chemical Shift δ (ppm)", padL + plotW / 2, h - Math.max(5, Math.round(6 * fs)));
 
   // Y-axis compact label
+  const yFont = Math.round(10 * fs);
   ctx.fillStyle = "#64748b";
-  ctx.font = "10px ui-monospace, monospace";
+  ctx.font = `${yFont}px ui-monospace, monospace`;
   ctx.textAlign = "right";
-  ctx.fillText(formatSci(yTop), padL - 6, padT + 8);
-  ctx.fillText("0", padL - 6, baseY + 3);
+  ctx.fillText(formatSci(yTop), padL - 6, padT + Math.round(yFont * 0.85));
+  ctx.fillText("0", padL - 6, baseY + Math.round(yFont * 0.35));
   ctx.restore();
 
   // Sync range inputs & status
@@ -3275,10 +3678,13 @@ function renderCompareCanvas() {
   const { ctx, w, h } = setupHiDpiCanvas(canvas);
   ctx.clearRect(0, 0, w, h);
 
+  const fontPx = getChartView("compare").fontPx;
+  const fs = fontPx / 11;
+
   const selected = state.experiments.filter(e => state.cmpSelectedIds.has(e.id));
   if (selected.length === 0) {
     ctx.fillStyle = "#64748b";
-    ctx.font = "13px sans-serif";
+    ctx.font = `${Math.round(13 * fs)}px sans-serif`;
     ctx.textAlign = "center";
     ctx.fillText(state.lang === "ko" ? "상단에서 비교할 스펙트럼을 1개 이상 선택하세요." : "Select one or more spectra above to compare.", w / 2, h / 2);
     return;
@@ -3291,13 +3697,14 @@ function renderCompareCanvas() {
   const viewHi = state.cmpViewHi, viewLo = state.cmpViewLo;
   const spanPpm = viewHi - viewLo;
 
-  const padL = 54, padR = 140, padT = 24, padB = 42;
-  const plotW = w - padL - padR;
-  const plotH = h - padT - padB;
+  const pad = getComparePad(fontPx, w);
+  const padL = pad.l, padR = pad.r, padT = pad.t, padB = pad.b;
+  const plotW = Math.max(40, w - padL - padR);
+  const plotH = Math.max(60, h - padT - padB);
   const ppmToX = (p) => padL + ((viewHi - p) / spanPpm) * plotW;
 
   // Grid
-  const ticks = niceTicks(viewLo, viewHi, Math.max(6, Math.floor(plotW / 90)));
+  const ticks = niceTicks(viewLo, viewHi, Math.max(4, Math.floor(plotW / Math.max(70, 90 * fs))));
   ctx.strokeStyle = "#f1f5f9";
   ctx.lineWidth = 1;
   for (const tk of ticks) {
@@ -3345,23 +3752,26 @@ function renderCompareCanvas() {
   });
   ctx.restore();
 
-  // Right-side labels
+  // Right-side labels (scaled with fontPx and dynamically truncated to fit padR)
+  const lblFont = Math.round(11 * fs);
+  const swatchSz = Math.max(8, Math.round(10 * fs));
+  ctx.font = `600 ${lblFont}px -apple-system, sans-serif`;
+  ctx.textAlign = "left";
+  const maxLabelW = Math.max(24, padR - swatchSz - 18);
   selected.forEach((exp, idx) => {
     const color = COMPARE_PALETTE[idx % COMPARE_PALETTE.length];
     let labelY;
     if (state.cmpLayout === "overlay") {
-      labelY = padT + 16 + idx * 18;
+      labelY = padT + Math.round(16 * fs) + idx * Math.round(18 * fs);
     } else {
       const slot = plotH / (count + 0.35);
       labelY = padT + plotH - 14 - idx * slot * state.cmpGap;
     }
     ctx.fillStyle = color;
-    ctx.fillRect(padL + plotW + 8, labelY - 7, 10, 10);
+    ctx.fillRect(padL + plotW + 8, labelY - Math.round(swatchSz * 0.72), swatchSz, swatchSz);
     ctx.fillStyle = "#1e293b";
-    ctx.font = "600 11px -apple-system, sans-serif";
-    ctx.textAlign = "left";
-    const shortTitle = exp.title.length > 22 ? `${exp.title.slice(0, 21)}…` : exp.title;
-    ctx.fillText(shortTitle, padL + plotW + 22, labelY + 2);
+    const shortTitle = truncateCanvasText(ctx, exp.title, maxLabelW);
+    ctx.fillText(shortTitle, padL + plotW + 12 + swatchSz, labelY + Math.round(lblFont * 0.2));
   });
 
   // Drag box
@@ -3390,17 +3800,18 @@ function renderCompareCanvas() {
 
   const tickDec = spanPpm < 0.5 ? 3 : (spanPpm < 4 ? 2 : (spanPpm < 25 ? 1 : 0));
   ctx.fillStyle = "#334155";
-  ctx.font = "11px ui-monospace, monospace";
+  ctx.font = `${Math.round(11 * fs)}px ui-monospace, monospace`;
   ctx.textAlign = "center";
+  const tickY = padT + plotH + Math.round(5 + 11.5 * fs);
   for (const tk of ticks) {
     const x = ppmToX(tk);
     if (x < padL + 2 || x > padL + plotW - 2) continue;
     ctx.beginPath(); ctx.moveTo(x, padT + plotH); ctx.lineTo(x, padT + plotH + 5); ctx.stroke();
-    ctx.fillText(tk.toFixed(tickDec), x, padT + plotH + 17);
+    ctx.fillText(tk.toFixed(tickDec), x, tickY);
   }
   ctx.fillStyle = "#475569";
-  ctx.font = "700 11px sans-serif";
-  ctx.fillText("Chemical Shift δ (ppm)", padL + plotW / 2, h - 7);
+  ctx.font = `700 ${Math.round(11 * fs)}px sans-serif`;
+  ctx.fillText("Chemical Shift δ (ppm)", padL + plotW / 2, h - Math.max(5, Math.round(6 * fs)));
   document.getElementById("cmpYGainText").textContent = `${state.cmpYGain.toFixed(1)}×`;
 }
 
@@ -3987,17 +4398,18 @@ function bindMainCanvasEvents() {
     const r = canvas.getBoundingClientRect();
     const x = ev.clientX - r.left;
     const y = ev.clientY - r.top;
-    const plotW = r.width - MAIN_PAD.l - MAIN_PAD.r;
+    const pad = getMainPad();
+    const plotW = Math.max(40, r.width - pad.l - pad.r);
     const exp = getActiveExp();
-    const ppm = exp ? exp.viewHi - ((x - MAIN_PAD.l) / plotW) * (exp.viewHi - exp.viewLo) : 0;
-    return { x, y, w: r.width, h: r.height, plotW, ppm };
+    const ppm = exp ? exp.viewHi - ((x - pad.l) / plotW) * (exp.viewHi - exp.viewLo) : 0;
+    return { x, y, w: r.width, h: r.height, pad, plotW, ppm };
   };
 
   canvas.addEventListener("mousemove", (ev) => {
     const exp = getActiveExp();
     if (!exp) return;
     const c = getCoords(ev);
-    const inPlot = c.x >= MAIN_PAD.l && c.x <= c.w - MAIN_PAD.r;
+    const inPlot = c.x >= c.pad.l && c.x <= c.w - c.pad.r;
     state.hoverPpm = inPlot ? c.ppm : null;
     if (inPlot) {
       const idx = ppmToIndex(exp, c.ppm);
@@ -4034,7 +4446,7 @@ function bindMainCanvasEvents() {
     const exp = getActiveExp();
     if (!exp || ev.button !== 0) return;
     const c = getCoords(ev);
-    if (c.x < MAIN_PAD.l || c.x > c.w - MAIN_PAD.r) return;
+    if (c.x < c.pad.l || c.x > c.w - c.pad.r) return;
 
     if (state.mode === "calibrate") {
       openCalibrationBar(c.ppm);
@@ -4119,8 +4531,9 @@ function bindMainCanvasEvents() {
     const exp = getActiveExp();
     if (!exp) return;
     const r = ov.getBoundingClientRect();
-    const padL = 54, padR = 18;
-    const plotW = r.width - padL - padR;
+    const pad = getMainPad();
+    const padL = pad.l, padR = pad.r;
+    const plotW = Math.max(40, r.width - padL - padR);
     const x = Math.max(padL, Math.min(padL + plotW, ev.clientX - r.left));
     const clickPpm = ppmHi(exp) - ((x - padL) / plotW) * exp.swPpm;
     const half = (exp.viewHi - exp.viewLo) / 2;
@@ -4137,8 +4550,9 @@ function bindCompareCanvasEvents() {
   const getCoords = (ev) => {
     const r = canvas.getBoundingClientRect();
     const x = ev.clientX - r.left;
-    const padL = 54, padR = 140;
-    const plotW = r.width - padL - padR;
+    const pad = getComparePad(getChartView("compare").fontPx, r.width);
+    const padL = pad.l, padR = pad.r;
+    const plotW = Math.max(40, r.width - padL - padR);
     const ppm = state.cmpViewHi !== null ? state.cmpViewHi - ((x - padL) / plotW) * (state.cmpViewHi - state.cmpViewLo) : 0;
     return { x, w: r.width, padL, padR, plotW, ppm };
   };
@@ -4822,6 +5236,7 @@ function init() {
   bindMainCanvasEvents();
   bindCompareCanvasEvents();
   initMolPlyModule();
+  initChartViewControls();
   window.addEventListener("resize", () => {
     if (state.activeTab === "single") renderMainSpectrum();
     else if (state.activeTab === "compare") renderCompareCanvas();
@@ -6547,10 +6962,13 @@ function renderMatchCanvas() {
   const { ctx, w, h } = setupHiDpiCanvas(canvas);
   ctx.clearRect(0, 0, w, h);
 
+  const fontPx = getChartView("structure").fontPx;
+  const fs = fontPx / 11;
+
   const exp = getActiveExp();
   if (!exp) {
     ctx.fillStyle = "#64748b";
-    ctx.font = "13px sans-serif";
+    ctx.font = `${Math.round(13 * fs)}px sans-serif`;
     ctx.textAlign = "center";
     ctx.fillText(t("noExp"), w / 2, h / 2);
     return;
@@ -6561,12 +6979,13 @@ function renderMatchCanvas() {
   const spanPpm = viewHi - viewLo;
   if (spanPpm <= 0) return;
 
-  const padL = 54, padR = 18, padT = 26, padB = 40;
-  const plotW = w - padL - padR, plotH = h - padT - padB;
+  const pad = getMatchPad(fontPx);
+  const padL = pad.l, padR = pad.r, padT = pad.t, padB = pad.b;
+  const plotW = Math.max(40, w - padL - padR), plotH = Math.max(60, h - padT - padB);
   const ppmToX = (p) => padL + ((viewHi - p) / spanPpm) * plotW;
 
   // Grid
-  const ticks = niceTicks(viewLo, viewHi, Math.max(6, Math.floor(plotW / 85)));
+  const ticks = niceTicks(viewLo, viewHi, Math.max(4, Math.floor(plotW / Math.max(65, 85 * fs))));
   ctx.strokeStyle = "#f1f5f9";
   ctx.lineWidth = 1;
   for (const tk of ticks) {
@@ -6577,9 +6996,9 @@ function renderMatchCanvas() {
 
   const isMirror = molplyState.layout === "mirror";
   const expBaseY = isMirror ? (padT + plotH * 0.50) : (padT + plotH * 0.88);
-  const expUsableH = isMirror ? (plotH * 0.44) : (plotH * 0.80);
+  const expUsableH = isMirror ? (plotH * 0.43) : (plotH * 0.78);
   const predBaseY = isMirror ? (padT + plotH * 0.52) : (padT + plotH * 0.88);
-  const predUsableH = isMirror ? (plotH * 0.42) : (plotH * 0.72);
+  const predUsableH = isMirror ? (plotH * 0.40) : (plotH * 0.70);
 
   // Baseline(s)
   ctx.strokeStyle = "#cbd5e1";
@@ -6608,6 +7027,8 @@ function renderMatchCanvas() {
       .map(r => ({ r, px: ppmToX(r.pred.shift) }))
       .sort((a, b) => a.px - b.px);
 
+    const minLabelGap = Math.round(26 * fs);
+    const rowStep = Math.round(12 * fs);
     for (const { r, px } of visRows) {
       const isHl = molplyState.highlightedSignalId === r.pred.id;
       const isSolv = r.status === "solvent";
@@ -6621,23 +7042,23 @@ function renderMatchCanvas() {
         ctx.lineWidth = isHl ? 2.0 : 1.0;
         ctx.setLineDash([3, 3]);
         ctx.beginPath();
-        ctx.moveTo(ex, padT + 14);
+        ctx.moveTo(ex, padT + Math.round(14 * fs));
         ctx.lineTo(ex, expBaseY);
         ctx.lineTo(px, predBaseY);
-        ctx.lineTo(px, isMirror ? (padT + plotH - 12) : (padT + 14));
+        ctx.lineTo(px, isMirror ? (padT + plotH - Math.round(12 * fs)) : (padT + Math.round(14 * fs)));
         ctx.stroke();
         ctx.setLineDash([]);
       }
       // Stagger labels vertically across up to 3 rows when close horizontally
       let rowIdx = 0;
       for (let k = 0; k < labelRowsX.length; k++) {
-        if (px - labelRowsX[k] >= 22) { rowIdx = k; break; }
+        if (px - labelRowsX[k] >= minLabelGap) { rowIdx = k; break; }
         rowIdx = (k + 1) % labelRowsX.length;
       }
       labelRowsX[rowIdx] = px;
-      const ly = isMirror ? (padT + plotH - 3 - rowIdx * 11) : (padT + 11 + rowIdx * 11);
+      const ly = isMirror ? (padT + plotH - 3 - rowIdx * rowStep) : (padT + Math.round(11 * fs) + rowIdx * rowStep);
       ctx.fillStyle = isHl ? "#0f172a" : (isBad ? "#e11d48" : (isWarn ? "#d97706" : (isSolv ? "#0d9488" : "#047857")));
-      ctx.font = isHl ? "700 11px ui-monospace, monospace" : "600 9.5px ui-monospace, monospace";
+      ctx.font = isHl ? `700 ${Math.round(11 * fs)}px ui-monospace, monospace` : `600 ${(9.5 * fs).toFixed(1)}px ui-monospace, monospace`;
       ctx.textAlign = "center";
       ctx.fillText(r.pred.label, px, ly);
     }
@@ -6701,28 +7122,30 @@ function renderMatchCanvas() {
   ctx.lineWidth = 1;
   ctx.strokeRect(padL, padT, plotW, plotH);
 
+  const tagFont = Math.round(10 * fs);
   ctx.fillStyle = "#1e3a8a";
-  ctx.font = "700 10px sans-serif";
+  ctx.font = `700 ${tagFont}px sans-serif`;
   ctx.textAlign = "left";
-  ctx.fillText("EXP", padL + 6, padT + 12);
+  ctx.fillText("EXP", padL + 6, padT + Math.round(tagFont * 1.2));
   if (isMirror) {
     ctx.fillStyle = "#e11d48";
-    ctx.fillText("PRED (MolPly)", padL + 6, predBaseY + 14);
+    ctx.fillText("PRED (MolPly)", padL + 6, predBaseY + Math.round(tagFont * 1.35));
   }
 
   const tickDec = spanPpm < 0.5 ? 3 : (spanPpm < 4 ? 2 : (spanPpm < 25 ? 1 : 0));
   ctx.fillStyle = "#334155";
-  ctx.font = "11px ui-monospace, monospace";
+  ctx.font = `${Math.round(11 * fs)}px ui-monospace, monospace`;
   ctx.textAlign = "center";
+  const tickY = padT + plotH + Math.round(5 + 11.5 * fs);
   for (const tk of ticks) {
     const x = ppmToX(tk);
     if (x < padL + 2 || x > padL + plotW - 2) continue;
     ctx.beginPath(); ctx.moveTo(x, padT + plotH); ctx.lineTo(x, padT + plotH + 5); ctx.stroke();
-    ctx.fillText(tk.toFixed(tickDec), x, padT + plotH + 17);
+    ctx.fillText(tk.toFixed(tickDec), x, tickY);
   }
   ctx.fillStyle = "#475569";
-  ctx.font = "700 11px sans-serif";
-  ctx.fillText("Chemical Shift δ (ppm)", padL + plotW / 2, h - 7);
+  ctx.font = `700 ${Math.round(11 * fs)}px sans-serif`;
+  ctx.fillText("Chemical Shift δ (ppm)", padL + plotW / 2, h - Math.max(5, Math.round(6 * fs)));
 }
 
 // MolPly Live iframe Bridge (same postMessage protocol as MolPly / MolPly-ADME)
@@ -6889,8 +7312,9 @@ function initMolPlyModule() {
   const getCoords = (ev) => {
     const r = canvas.getBoundingClientRect();
     const x = ev.clientX - r.left;
-    const padL = 54, padR = 18;
-    const plotW = r.width - padL - padR;
+    const pad = getMatchPad();
+    const padL = pad.l, padR = pad.r;
+    const plotW = Math.max(40, r.width - padL - padR);
     const hi = molplyState.viewHi ?? 12, lo = molplyState.viewLo ?? 0;
     const ppm = hi - ((x - padL) / plotW) * (hi - lo);
     return { x, w: r.width, padL, padR, plotW, ppm };
